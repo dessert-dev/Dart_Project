@@ -34,6 +34,7 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
   }
 
   Future<void> _open() async {
+    CameraController? opening; // kept outside try: freed if initialize fails
     try {
       // The browser shows its own "Allow camera?" prompt here.
       final cameras = await availableCameras();
@@ -41,7 +42,7 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
         _fail('No camera found on this computer.');
         return;
       }
-      final controller = CameraController(
+      final controller = opening = CameraController(
         cameras.first,
         ResolutionPreset.high, // 1280x720: enough for the journal, not huge
         enableAudio: false,
@@ -53,6 +54,7 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
       }
       setState(() => _controller = controller);
     } on CameraException catch (e) {
+      await _release(opening);
       // camera_web codes: CameraAccessDenied, cameraPermission, ...
       final code = e.code.toLowerCase();
       _fail(code.contains('denied') || code.contains('permission')
@@ -60,8 +62,16 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
               'bar, allow the camera and try again.'
           : 'Could not open the camera (${e.code}).');
     } catch (_) {
+      await _release(opening);
       _fail('Could not open the camera.');
     }
+  }
+
+  /// Switches the webcam off after a failed start (best effort).
+  Future<void> _release(CameraController? controller) async {
+    try {
+      await controller?.dispose();
+    } catch (_) {}
   }
 
   void _fail(String message) {

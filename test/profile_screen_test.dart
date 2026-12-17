@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:coffee_house/main.dart';
 import 'package:coffee_house/screens/login_screen.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 
@@ -10,7 +9,7 @@ import 'test_helpers.dart';
 
 /// A logged-in user (saved session) unless [values] say otherwise.
 Future<SharedPreferences> _prefs([Map<String, Object> values = const {}]) =>
-    mockPrefs({...loggedIn, ...values});
+    mockPrefs(values);
 
 /// The whole app with the Profile screen opened through the AppBar icon.
 Future<void> _openProfile(
@@ -28,7 +27,7 @@ Future<void> _openProfile(
         size: size,
         textScaler: TextScaler.linear(textScale),
       ),
-      child: CoffeeApp(prefs: prefs),
+      child: testApp(prefs, session: loggedInSession),
     ),
   );
   await tester.tap(find.byTooltip('Profile & Notes'));
@@ -53,7 +52,7 @@ void main() {
   testWidgets('dark mode saved in prefs: first frame uses the dark theme',
       (tester) async {
     final prefs = await _prefs({'app_theme_dark_mode': true});
-    await tester.pumpWidget(CoffeeApp(prefs: prefs));
+    await tester.pumpWidget(testApp(prefs, session: loggedInSession));
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
     final context = tester.element(find.byType(ProductListScreen));
@@ -61,7 +60,7 @@ void main() {
   });
 
   testWidgets('light by default', (tester) async {
-    await tester.pumpWidget(CoffeeApp(prefs: await _prefs()));
+    await tester.pumpWidget(testApp(await _prefs(), session: loggedInSession));
     final context = tester.element(find.byType(ProductListScreen));
     expect(Theme.of(context).brightness, Brightness.light);
   });
@@ -125,7 +124,10 @@ void main() {
   testWidgets('account section shows the e-mail; Log out returns to login',
       (tester) async {
     final prefs = await _prefs();
-    await tester.pumpWidget(CoffeeApp(prefs: prefs));
+    final storage = FakeSessionStorage(loggedInSession);
+    await tester.pumpWidget(
+      testApp(prefs, session: loggedInSession, storage: storage),
+    );
     // Flutter's test binding gives a mobile-sized view: open the profile.
     await tester.tap(find.byTooltip('Profile & Notes'));
     await tester.pumpAndSettle();
@@ -135,7 +137,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(ProductListScreen), findsNothing);
-    expect(prefs.containsKey('auth_email'), isFalse);
+    expect(storage.stored, isNull); // the token is gone from secure storage
+    expect(storage.clears, 1);
   });
 
   testWidgets('empty note is ignored', (tester) async {

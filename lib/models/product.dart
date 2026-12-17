@@ -57,7 +57,8 @@ class Product {
     return Product(
       id: (json['id'] as num?)?.toInt() ?? 0,
       title: (json['title'] as String?) ?? 'Untitled',
-      price: ((json['price'] as num?) ?? 0).toDouble(),
+      // The server may send 1600 (int) or 109.95 (double): read it as num.
+      price: (json['price'] as num? ?? 0).toDouble(),
       description: (json['description'] as String?) ?? '',
       category: category,
       imageUrl: (json['image'] as String?) ?? '',

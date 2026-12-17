@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
-import 'package:coffee_house/main.dart';
 import 'package:coffee_house/models/drink.dart';
 import 'package:coffee_house/blocs/cart/cart_bloc.dart';
 import 'package:coffee_house/blocs/cart/cart_event.dart';
@@ -113,8 +112,8 @@ void main() {
     testWidgets('logged-in app opens the menu screen, no cloud icon', (
       tester,
     ) async {
-      final prefs = await mockPrefs(loggedIn);
-      await tester.pumpWidget(CoffeeApp(prefs: prefs));
+      final prefs = await mockPrefs();
+      await tester.pumpWidget(testApp(prefs, session: loggedInSession));
       expect(find.byType(ProductListScreen), findsOneWidget);
       expect(find.text('Bean & Brew'), findsOneWidget);
       expect(find.byTooltip('Cloud menu'), findsNothing);

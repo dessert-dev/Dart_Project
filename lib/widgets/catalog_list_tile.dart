@@ -78,14 +78,16 @@ class CatalogListTile extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              border: Border.all(color: drink.color),
+                              border: Border.all(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               drink.category,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: drink.color,
+                                color: Theme.of(context).colorScheme.primary,
                               ),
                             ),
                           ),

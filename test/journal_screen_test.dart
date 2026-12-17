@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:coffee_house/main.dart';
 import 'package:coffee_house/models/journal_entry.dart';
 import 'package:coffee_house/providers/journal_provider.dart';
 import 'package:coffee_house/screens/journal_screen.dart';
@@ -416,8 +415,8 @@ void main() {
 
   testWidgets('Profile tile opens the Photo Journal', (tester) async {
     await _bigView(tester);
-    final prefs = await mockPrefs(loggedIn);
-    await tester.pumpWidget(CoffeeApp(prefs: prefs));
+    final prefs = await mockPrefs();
+    await tester.pumpWidget(testApp(prefs, session: loggedInSession));
     await tester.tap(find.byTooltip('Profile & Notes'));
     await tester.pumpAndSettle();
     expect(find.text('Coffee photos with location'), findsOneWidget);

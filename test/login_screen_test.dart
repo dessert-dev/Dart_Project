@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:coffee_house/main.dart';
+import 'package:coffee_house/services/session_storage.dart';
 import 'package:coffee_house/screens/login_screen.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 import 'package:coffee_house/services/product_service.dart';
@@ -33,9 +33,17 @@ Future<void> _pumpApp(
   WidgetTester tester,
   SharedPreferences prefs, {
   Duration authDelay = const Duration(milliseconds: 1500),
+  Session? session,
+  FakeSessionStorage? storage,
 }) =>
     tester.pumpWidget(
-      CoffeeApp(prefs: prefs, productService: _service(), authDelay: authDelay),
+      testApp(
+        prefs,
+        session: session,
+        storage: storage,
+        productService: _service(),
+        authDelay: authDelay,
+      ),
     );
 
 Future<void> _fill(WidgetTester tester, String email, String password) async {
@@ -53,7 +61,7 @@ void main() {
   });
 
   testWidgets('saved session skips the login screen', (tester) async {
-    await _pumpApp(tester, await mockPrefs(loggedIn));
+    await _pumpApp(tester, await mockPrefs(), session: loggedInSession);
     expect(find.byType(LoginScreen), findsNothing);
     expect(find.byType(ProductListScreen), findsOneWidget);
   });
@@ -120,7 +128,8 @@ void main() {
 
   testWidgets('correct credentials: menu screen opens', (tester) async {
     final prefs = await mockPrefs();
-    await _pumpApp(tester, prefs);
+    final storage = FakeSessionStorage();
+    await _pumpApp(tester, prefs, storage: storage);
     await _fill(tester, 'student@narxoz.kz', '123456');
     await tester.tap(find.byKey(const ValueKey('loginButton')));
     await tester.pump();
@@ -130,14 +139,17 @@ void main() {
     expect(find.byType(ProductListScreen), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
     expect(find.text('Test Latte'), findsOneWidget);
-    expect(prefs.getString('auth_email'), 'student@narxoz.kz');
+    // The session token went to the (fake) secure storage, not to prefs.
+    expect(storage.stored?.email, 'student@narxoz.kz');
+    expect(storage.stored?.token, isNotEmpty);
+    expect(prefs.getKeys().contains('auth_email'), isFalse);
   });
 
   group('cart badge (BlocBuilder)', () {
     testWidgets('stays in sync between menu and cart screen; Clear All + UNDO',
         (tester) async {
-      await _pumpApp(tester, await mockPrefs(loggedIn),
-          authDelay: Duration.zero);
+      await _pumpApp(tester, await mockPrefs(),
+          session: loggedInSession, authDelay: Duration.zero);
       await tester.pumpAndSettle();
       final badge = find.byType(Badge);
       Finder count(String n) =>
@@ -196,7 +208,7 @@ void main() {
                 size: size,
                 textScaler: TextScaler.linear(scale),
               ),
-              child: CoffeeApp(prefs: prefs, productService: _service()),
+              child: testApp(prefs, productService: _service()),
             ),
           );
           expect(find.byType(LoginScreen), findsOneWidget);

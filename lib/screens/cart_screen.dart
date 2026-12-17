@@ -116,8 +116,8 @@ class CartScreen extends StatelessWidget {
                         size: 56,
                         color: Theme.of(context).colorScheme.outline,
                       ),
-                      SizedBox(height: 12),
-                      Text(
+                      const SizedBox(height: 12),
+                      const Text(
                         'Your cart is empty.\nAdd something tasty from the menu.',
                         textAlign: TextAlign.center,
                       ),

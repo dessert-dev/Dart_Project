@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -60,10 +61,22 @@ class ProductService {
     } on TimeoutException {
       throw ApiException(
           'Request timed out after ${timeout.inSeconds} seconds');
-    } on http.ClientException {
+    } on SocketException {
       // Thrown when there is no network (for example, Airplane mode).
       throw const ApiException('No internet connection');
+    } on http.ClientException {
+      // The http package's own "could not connect" error (always on web).
+      throw const ApiException('No internet connection');
+    } on HandshakeException {
+      // The secure (HTTPS) connection could not be set up.
+      throw const ApiException('Secure connection failed');
+    } on IOException {
+      // Any other network-level failure: still a friendly message.
+      throw const ApiException('Network error: please try again');
     } on FormatException {
+      throw const ApiException('Could not read the server response');
+    } on TypeError {
+      // A field in the JSON has an unexpected type.
       throw const ApiException('Could not read the server response');
     }
   }

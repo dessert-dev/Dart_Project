@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -96,6 +97,42 @@ void main() {
 
   test('invalid JSON throws ApiException', () async {
     final service = _serviceWith(() async => http.Response('not json', 200));
+    await expectLater(service.fetchProducts(), throwsA(isA<ApiException>()));
+  });
+
+  test('SocketException becomes "No internet connection"', () async {
+    final service = _serviceWith(
+      () async => throw const SocketException('Failed host lookup'),
+    );
+    await expectLater(
+      service.fetchProducts(),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          'No internet connection',
+        ),
+      ),
+    );
+  });
+
+  test('HandshakeException and other IOExceptions are friendly too', () async {
+    for (final error in [
+      const HandshakeException('bad certificate'),
+      const FileSystemException('disk'),
+    ]) {
+      final service = _serviceWith(() async => throw error);
+      await expectLater(
+        service.fetchProducts(),
+        throwsA(isA<ApiException>()),
+      );
+    }
+  });
+
+  test('a field with the wrong type becomes an ApiException', () async {
+    final service = _serviceWith(
+      () async => http.Response('[{"id": "x"}]', 200),
+    );
     await expectLater(service.fetchProducts(), throwsA(isA<ApiException>()));
   });
 }

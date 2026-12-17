@@ -2,19 +2,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:coffee_house/blocs/auth/auth_cubit.dart';
 import 'package:coffee_house/blocs/auth/auth_state.dart';
+import 'package:coffee_house/services/session_storage.dart';
 
 import 'test_helpers.dart';
 
 void main() {
   const ok = AuthSuccess(username: 'Student', email: 'student@narxoz.kz');
 
+  AuthCubit newCubit([FakeSessionStorage? storage, Session? saved]) => AuthCubit(
+        storage ?? FakeSessionStorage(),
+        savedSession: saved,
+        delay: Duration.zero,
+      );
+
   test('initial state is AuthInitial', () async {
-    final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+    final cubit = newCubit();
     expect(cubit.state, const AuthInitial());
   });
 
   test('correct credentials: AuthLoading, then AuthSuccess', () async {
-    final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+    final cubit = newCubit();
     final expectation = expectLater(
       cubit.stream,
       emitsInOrder([const AuthLoading(), ok]),
@@ -24,13 +31,13 @@ void main() {
   });
 
   test('e-mail is trimmed and lower-cased', () async {
-    final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+    final cubit = newCubit();
     await cubit.login('  Student@Narxoz.KZ ', '123456');
     expect(cubit.state, ok);
   });
 
   test('wrong password: AuthLoading, then AuthError', () async {
-    final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+    final cubit = newCubit();
     final expectation = expectLater(
       cubit.stream,
       emitsInOrder([
@@ -43,14 +50,14 @@ void main() {
   });
 
   test('empty fields: AuthError without loading', () async {
-    final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+    final cubit = newCubit();
     await cubit.login('', '');
     expect(cubit.state, const AuthError('Enter email and password'));
   });
 
   test('the delay is real: still loading before it ends', () async {
     final cubit = AuthCubit(
-      await mockPrefs(),
+      FakeSessionStorage(),
       delay: const Duration(milliseconds: 50),
     );
     final future = cubit.login('student@narxoz.kz', '123456');
@@ -59,40 +66,57 @@ void main() {
     expect(cubit.state, ok);
   });
 
-  test('session is remembered by a new cubit (only the e-mail)', () async {
-    final prefs = await mockPrefs();
-    await AuthCubit(prefs, delay: Duration.zero)
-        .login('student@narxoz.kz', '123456');
-    expect(prefs.getString('auth_email'), 'student@narxoz.kz');
-
-    expect(AuthCubit(prefs, delay: Duration.zero).state, ok);
+  test('login saves e-mail and a random token in secure storage', () async {
+    final storage = FakeSessionStorage();
+    await newCubit(storage).login('student@narxoz.kz', '123456');
+    expect(storage.stored?.email, 'student@narxoz.kz');
+    // 32 random bytes as hex text = 64 characters.
+    expect(storage.stored?.token, matches(RegExp(r'^[0-9a-f]{64}$')));
   });
 
-  test('the password is never stored in prefs', () async {
+  test('every login gets a different token', () async {
+    final first = FakeSessionStorage();
+    final second = FakeSessionStorage();
+    await newCubit(first).login('student@narxoz.kz', '123456');
+    await newCubit(second).login('student@narxoz.kz', '123456');
+    expect(first.stored?.token, isNot(second.stored?.token));
+  });
+
+  test('the password is stored nowhere (not in prefs, not in the session)',
+      () async {
     final prefs = await mockPrefs();
-    await AuthCubit(prefs, delay: Duration.zero)
-        .login('student@narxoz.kz', '123456');
-    for (final key in prefs.getKeys()) {
-      expect(prefs.get(key).toString(), isNot(contains('123456')));
-    }
-    expect(prefs.getKeys(), {'auth_email'});
+    final storage = FakeSessionStorage();
+    await newCubit(storage).login('student@narxoz.kz', '123456');
+    expect(prefs.getKeys(), isEmpty);
+    expect(storage.stored?.email, isNot(contains('123456')));
+    expect(storage.stored?.token, isNot(contains('123456')));
+  });
+
+  test('a saved session starts the cubit logged in', () {
+    final cubit = newCubit(FakeSessionStorage(loggedInSession), loggedInSession);
+    expect(cubit.state, ok);
+  });
+
+  test('no saved session (read failed / nothing stored): login screen', () {
+    expect(newCubit(FakeSessionStorage(), null).state, const AuthInitial());
   });
 
   test('failed login saves nothing', () async {
-    final prefs = await mockPrefs();
-    await AuthCubit(prefs, delay: Duration.zero).login('a@b.kz', 'wrong1');
-    expect(prefs.containsKey('auth_email'), isFalse);
+    final storage = FakeSessionStorage();
+    await newCubit(storage).login('a@b.kz', 'wrong1');
+    expect(storage.saves, 0);
+    expect(storage.stored, isNull);
   });
 
-  test('logout: AuthInitial and the key is removed', () async {
-    final prefs = await mockPrefs(loggedIn);
-    final cubit = AuthCubit(prefs, delay: Duration.zero);
+  test('logout: AuthInitial and the stored session is cleared', () async {
+    final storage = FakeSessionStorage(loggedInSession);
+    final cubit = newCubit(storage, loggedInSession);
     expect(cubit.state, ok);
 
     await cubit.logout();
     expect(cubit.state, const AuthInitial());
-    expect(prefs.containsKey('auth_email'), isFalse);
-    expect(AuthCubit(prefs, delay: Duration.zero).state, const AuthInitial());
+    expect(storage.stored, isNull);
+    expect(storage.clears, 1);
   });
 
   group('Equatable', () {
@@ -109,7 +133,7 @@ void main() {
     });
 
     test('emitting an equal state is ignored', () async {
-      final cubit = AuthCubit(await mockPrefs(), delay: Duration.zero);
+      final cubit = newCubit();
       final states = <AuthState>[];
       final sub = cubit.stream.listen(states.add);
       await cubit.login('', ''); // AuthError(Enter ...)

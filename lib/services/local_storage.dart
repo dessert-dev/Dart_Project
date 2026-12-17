@@ -13,9 +13,9 @@ class LocalStorage {
   /// LAB 13: the photo journal (JSON list of JournalEntry).
   static const String journalEntries = 'journal_entries'; // String (JSON list)
 
-  /// LAB 12: e-mail of the logged-in user (the "remember me" session).
-  /// ONLY the e-mail. Passwords and tokens never go to SharedPreferences
-  /// (plain text): they belong in Keychain / KeyStore (flutter_secure_storage).
+  /// OLD plain-text key of the LAB 12 session. It is no longer written:
+  /// the session now lives in encrypted storage (see SessionStorage).
+  /// Kept only so `main()` can delete a leftover value.
   static const String authEmail = 'auth_email'; // String
 
   /// Shown in the header when no name was saved.

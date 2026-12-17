@@ -1,7 +1,8 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:math';
 
-import '../../services/local_storage.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../services/session_storage.dart';
 import 'auth_state.dart';
 
 /// Login state machine: AuthInitial -> AuthLoading -> AuthSuccess / AuthError.
@@ -13,19 +14,29 @@ class AuthCubit extends Cubit<AuthState> {
   static const demoPassword = '123456';
   static const demoUsername = 'Student';
 
-  final SharedPreferences _prefs;
+  final SessionStorage _sessions;
 
   /// Simulated network latency (tests pass [Duration.zero]).
   final Duration delay;
 
-  /// If an e-mail of a previous session is stored, we start logged in.
-  AuthCubit(this._prefs, {this.delay = const Duration(milliseconds: 1500)})
-      : super(_initialFor(_prefs));
+  /// [savedSession] was read from secure storage in `main()` BEFORE runApp,
+  /// so a returning user starts logged in without a flash of the login screen.
+  AuthCubit(
+    this._sessions, {
+    Session? savedSession,
+    this.delay = const Duration(milliseconds: 1500),
+  }) : super(
+          savedSession == null
+              ? const AuthInitial()
+              : AuthSuccess(username: demoUsername, email: savedSession.email),
+        );
 
-  static AuthState _initialFor(SharedPreferences prefs) {
-    final email = prefs.getString(LocalStorage.authEmail);
-    if (email == null || email.isEmpty) return const AuthInitial();
-    return AuthSuccess(username: demoUsername, email: email);
+  /// A random 32-byte token as hex text. A real server would return it after
+  /// checking the password; this app has no auth backend, so we simulate it.
+  static String _newToken() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   Future<void> login(String email, String password) async {
@@ -39,10 +50,9 @@ class AuthCubit extends Cubit<AuthState> {
     await Future<void>.delayed(delay); // simulated server request
 
     if (cleanEmail == demoEmail && password == demoPassword) {
-      // Remember the session: ONLY the e-mail is saved, never the password.
-      // Passwords / tokens belong in Keychain / KeyStore
-      // (flutter_secure_storage), because SharedPreferences is plain text.
-      await _prefs.setString(LocalStorage.authEmail, cleanEmail);
+      // Save e-mail + token in the encrypted storage. The password is
+      // never stored anywhere.
+      await _sessions.save(Session(email: cleanEmail, token: _newToken()));
       emit(const AuthSuccess(username: demoUsername, email: demoEmail));
     } else {
       emit(const AuthError('Wrong email or password'));
@@ -50,7 +60,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> logout() async {
-    await _prefs.remove(LocalStorage.authEmail);
+    await _sessions.clear();
     emit(const AuthInitial());
   }
 }
