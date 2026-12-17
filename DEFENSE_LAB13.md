@@ -1,7 +1,7 @@
 # Защита LAB 13 (Bean & Brew): камера, галерея и GPS
 
 ## Где что лежит
-Пакеты (`pubspec.yaml`): `image_picker ^1.2.4`, `geolocator ^14.2.0`, `permission_handler ^13.1.1`,
+Пакеты (`pubspec.yaml`): `image_picker ^1.2.4`, `geolocator ^14.2.0`, `permission_handler 12.0.0`,
 `path_provider ^2.1.6`.
 
 | Требование | Файл / класс / метод |
