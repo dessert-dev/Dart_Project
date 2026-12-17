@@ -16,12 +16,16 @@ dependencies:
   equatable: 2.0.5
   image_picker: ^1.2.4
   geolocator: ^14.2.0
-  permission_handler: ^13.1.1
+  permission_handler: 12.0.0
   path_provider: ^2.1.6
   camera: ^0.12.2
+  flutter_secure_storage: ^11.2.0
+  app_links: ^7.2.2
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
   flutter_lints: ^6.0.0
+  flutter_native_splash: ^2.4.8
   flutter_test:
     sdk: flutter
 
@@ -29,3 +33,29 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+
+# dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/branding/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  adaptive_icon_background: "#3B2A20"
+  adaptive_icon_foreground: assets/branding/icon_foreground.png
+  adaptive_icon_foreground_inset: 0
+  web:
+    generate: true
+    image_path: assets/branding/icon.png
+    background_color: "#3B2A20"
+    theme_color: "#6F4E37"
+
+# dart run flutter_native_splash:create
+flutter_native_splash:
+  color: "#3B2A20"
+  image: assets/branding/splash.png
+  android_12:
+    color: "#3B2A20"
+    image: assets/branding/splash.png
+  android: true
+  ios: true
+  web: true

@@ -3,4 +3,5 @@
     <!-- Coffee-brown launch colour: the same in light and dark mode, so a
          dark-theme cold start never flashes white before Flutter draws. -->
     <color name="launch_bg">#3B2A20</color>
+	<color name="ic_launcher_background">#3B2A20</color>
 </resources>
