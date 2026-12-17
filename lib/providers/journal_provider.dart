@@ -19,7 +19,10 @@ class RemovedEntry {
 /// (same approach as NotesProvider).
 class JournalProvider extends ChangeNotifier {
   final SharedPreferences _prefs;
-  final List<JournalEntry> _entries = [];
+  // NOT final: every change builds a NEW list and assigns it here.
+  // Listeners (context.select, Equatable) compare the old and the new
+  // reference; a list mutated in place is the same object and looks unchanged.
+  List<JournalEntry> _entries = [];
 
   JournalProvider(this._prefs) {
     _load();
@@ -34,12 +37,14 @@ class JournalProvider extends ChangeNotifier {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        _entries.addAll(
-          decoded.whereType<Map<String, dynamic>>().map(JournalEntry.fromJson),
-        );
+        _entries = [
+          ...decoded
+              .whereType<Map<String, dynamic>>()
+              .map(JournalEntry.fromJson),
+        ];
       }
     } catch (_) {
-      _entries.clear(); // corrupt JSON: start with an empty diary, no crash
+      _entries = []; // corrupt JSON: start with an empty diary, no crash
     }
   }
 
@@ -56,7 +61,7 @@ class JournalProvider extends ChangeNotifier {
 
   /// Prepends the entry (newest first) and saves.
   void add(JournalEntry entry) {
-    _entries.insert(0, entry);
+    _entries = [entry, ..._entries]; // a NEW list, never insert()
     notifyListeners();
     _save();
   }
@@ -65,7 +70,11 @@ class JournalProvider extends ChangeNotifier {
   RemovedEntry? remove(String id) {
     final i = _entries.indexWhere((e) => e.id == id);
     if (i == -1) return null;
-    final removed = RemovedEntry(_entries.removeAt(i), i);
+    final removed = RemovedEntry(_entries[i], i);
+    _entries = [
+      for (final e in _entries)
+        if (e.id != id) e,
+    ];
     notifyListeners();
     _save();
     return removed;
@@ -74,7 +83,8 @@ class JournalProvider extends ChangeNotifier {
   /// UNDO for [remove]: puts the entry back at its old index.
   void restore(JournalEntry entry, int index) {
     if (_entries.any((e) => e.id == entry.id)) return;
-    _entries.insert(index > _entries.length ? _entries.length : index, entry);
+    final at = index > _entries.length ? _entries.length : index;
+    _entries = [..._entries.take(at), entry, ..._entries.skip(at)];
     notifyListeners();
     _save();
   }

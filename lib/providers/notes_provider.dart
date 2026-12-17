@@ -18,7 +18,10 @@ class RemovedNote {
 /// The notes of the user, saved to disk as a JSON string after every change.
 class NotesProvider extends ChangeNotifier {
   final SharedPreferences _prefs;
-  final List<NoteItem> _notes = [];
+  // NOT final: every change builds a NEW list and assigns it here.
+  // Listeners (context.select, Equatable) compare the old and the new
+  // reference; a list mutated in place is the same object and looks unchanged.
+  List<NoteItem> _notes = [];
 
   NotesProvider(this._prefs) {
     _load();
@@ -33,12 +36,12 @@ class NotesProvider extends ChangeNotifier {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        _notes.addAll(
-          decoded.whereType<Map<String, dynamic>>().map(NoteItem.fromJson),
-        );
+        _notes = [
+          ...decoded.whereType<Map<String, dynamic>>().map(NoteItem.fromJson),
+        ];
       }
     } catch (_) {
-      _notes.clear(); // corrupt JSON: start with an empty list, no crash
+      _notes = []; // corrupt JSON: start with an empty list, no crash
     }
   }
 
@@ -62,10 +65,8 @@ class NotesProvider extends ChangeNotifier {
     while (_notes.any((n) => n.id == '$id')) {
       id++;
     }
-    _notes.insert(
-      0,
-      NoteItem(id: '$id', title: text, dateText: formatDate(now)),
-    );
+    final note = NoteItem(id: '$id', title: text, dateText: formatDate(now));
+    _notes = [note, ..._notes]; // a NEW list, never insert() into the old one
     notifyListeners();
     _save();
   }
@@ -73,7 +74,10 @@ class NotesProvider extends ChangeNotifier {
   void toggle(String id) {
     final i = _notes.indexWhere((n) => n.id == id);
     if (i == -1) return;
-    _notes[i] = _notes[i].copyWith(isCompleted: !_notes[i].isCompleted);
+    _notes = [
+      for (final n in _notes)
+        if (n.id == id) n.copyWith(isCompleted: !n.isCompleted) else n,
+    ];
     notifyListeners();
     _save();
   }
@@ -82,7 +86,11 @@ class NotesProvider extends ChangeNotifier {
   RemovedNote? remove(String id) {
     final i = _notes.indexWhere((n) => n.id == id);
     if (i == -1) return null;
-    final removed = RemovedNote(_notes.removeAt(i), i);
+    final removed = RemovedNote(_notes[i], i);
+    _notes = [
+      for (final n in _notes)
+        if (n.id != id) n,
+    ];
     notifyListeners();
     _save();
     return removed;
@@ -91,7 +99,8 @@ class NotesProvider extends ChangeNotifier {
   /// UNDO for [remove]: puts the note back at its old index.
   void restore(NoteItem note, int index) {
     if (_notes.any((n) => n.id == note.id)) return;
-    _notes.insert(index > _notes.length ? _notes.length : index, note);
+    final at = index > _notes.length ? _notes.length : index;
+    _notes = [..._notes.take(at), note, ..._notes.skip(at)];
     notifyListeners();
     _save();
   }
