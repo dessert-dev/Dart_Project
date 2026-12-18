@@ -5,7 +5,7 @@
 «Bean & Brew»). Данные грузятся из облака: `ProductService.endpoint` =
 `https://raw.githubusercontent.com/dessert-dev/dart_project/main/api/menu.json`.
 Чтобы взять FakeStore: `flutter run --dart-define=MENU_URL=https://fakestoreapi.com/products`.
-Корзина (`CartBloc`; до LAB 12 это был `CartProvider`) и избранное (`FavoritesProvider`) общие, оба стоят над `MaterialApp`.
+Корзина (`CartProvider`) и избранное (`FavoritesProvider`) общие, оба стоят над `MaterialApp`.
 
 ## 3 состояния
 `enum LoadState { loading, success, error }`: спиннер, лента, экран ошибки с кнопкой
@@ -70,7 +70,7 @@ JSON отдаёт `1600` как `int`, а `109.95` как `double`. `as double` 
 **Как меню связано с корзиной?**
 `Product.toDrink()` превращает товар в `Drink` (id `product_<id>`), поэтому
 `CatalogListTile`, `CatalogGridCard` и `CartScreen` работают с ним, а
-`context.read<CartBloc>().add(AddProductEvent(...))` кладёт товар в общую корзину.
+`CartProvider.add(...)` кладёт товар в общую корзину.
 
 **Почему удалять можно только в избранном?**
 Покупатель не может удалять товары кафе: меню приходит с сервера и одинаково для всех.

@@ -39,11 +39,7 @@ class PhotoService {
       final file = await ImagePicker().pickImage(
         source: source,
         imageQuality: 80, // JPEG quality: smaller file
-        maxWidth: 1600, // scale down big camera pictures
-        maxHeight: 1600,
-        // Main (back) camera. In a phone browser this opens the phone's own
-        // camera app (<input capture="environment">).
-        preferredCameraDevice: CameraDevice.rear,
+        maxWidth: 1080, // scale down big camera pictures
       );
       if (file == null) return const PhotoResult(PhotoStatus.cancelled);
       return PhotoResult(PhotoStatus.ok, await _keep(file));

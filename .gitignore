@@ -11,6 +11,3 @@ build/
 android/.gradle/
 android/local.properties
 ios/Pods/
-
-# Local Claude Code config (preview servers, paths on this computer)
-.claude/
