@@ -493,11 +493,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
             ),
           ],
           IconButton(
-            tooltip: 'Profile & Notes',
-            onPressed: _openProfile,
-            icon: const Icon(Icons.person_outline),
-          ),
-          IconButton(
             tooltip: 'Cart',
             onPressed: _openCart,
             // Live counter: only the badge rebuilds, and only when count changes.
@@ -509,6 +504,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 child: const Icon(Icons.shopping_cart_outlined),
               ),
             ),
+          ),
+          // The profile is the last icon, in the corner (as in most apps).
+          IconButton(
+            tooltip: 'Profile & Notes',
+            onPressed: _openProfile,
+            icon: const Icon(Icons.person_outline),
           ),
           const SizedBox(width: 8),
         ],

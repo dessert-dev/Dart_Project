@@ -210,6 +210,15 @@ void main() {
   });
 
   group('menu features', () {
+    testWidgets('header: the cart icon comes before the profile icon', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      final cart = tester.getCenter(find.byTooltip('Cart'));
+      final profile = tester.getCenter(find.byTooltip('Profile & Notes'));
+      expect(cart.dx, lessThan(profile.dx));
+    });
+
     testWidgets('toggle switches between list and grid', (tester) async {
       await _openMenu(tester);
 
