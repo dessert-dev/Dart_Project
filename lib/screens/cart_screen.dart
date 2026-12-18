@@ -8,10 +8,13 @@ import '../models/drink.dart';
 import '../providers/orders_provider.dart';
 import '../utils/snackbar.dart';
 import '../widgets/drink_banner.dart';
+import '../widgets/quantity_stepper.dart';
 import '../widgets/swipe_delete_background.dart';
 import 'order_history_screen.dart';
 
-/// Screen 2 of Lab 9: the global cart.
+/// Screen 2 of Lab 9: the global cart, laid out like the baskets of Wolt /
+/// Dodo: pickup info, one grouped card with the lines (photo, size, stepper),
+/// a price summary and a sticky Checkout bar.
 ///
 /// It has no constructor parameters: all data comes from [CartBloc].
 /// Everything done here (remove, clear, quantity) is instantly visible on the
@@ -107,108 +110,292 @@ class CartScreen extends StatelessWidget {
       ),
       body: SafeArea(
         child: items.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.shopping_cart_outlined,
-                        size: 56,
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Your cart is empty.\nAdd something tasty from the menu.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              )
+            ? const _EmptyCart()
             : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return Dismissible(
-                        key: ValueKey('${item.drink.id}_${item.size.name}'),
-                        direction: DismissDirection.endToStart,
-                        background: SwipeDeleteBackground(
-                          borderRadius: BorderRadius.circular(20),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      const _PickupCard(),
+                      const SizedBox(height: 20),
+                      _SectionTitle(
+                        '${cart.count} ${cart.count == 1 ? 'item' : 'items'}',
+                      ),
+                      const SizedBox(height: 8),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < items.length; i++) ...[
+                              if (i > 0) const Divider(indent: 100),
+                              _dismissibleLine(context, items[i]),
+                            ],
+                          ],
                         ),
-                        onDismissed: (_) => _removeLine(context, item),
-                        child: _CartLine(
-                          item: item,
-                          onMinus: () {
-                            if (item.quantity <= 1) {
-                              _removeLine(context, item);
-                            } else {
-                              context.read<CartBloc>().add(
-                                    ChangeQuantityEvent(item, -1),
-                                  );
-                            }
-                          },
-                          // Disabled at the limit, so the user sees why
-                          // nothing happens.
-                          onPlus: item.canIncrease
-                              ? () => context.read<CartBloc>().add(
-                                    ChangeQuantityEvent(item, 1),
-                                  )
-                              : null,
-                          onRemove: () => _removeLine(context, item),
-                        ),
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 20),
+                      _Summary(cart.totalPrice),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Swipe a line to the left to delete it.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ),
       ),
       bottomNavigationBar: items.isEmpty
           ? null
-          : Material(
-              elevation: 8,
-              color: Theme.of(context).colorScheme.surfaceContainerLowest,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Total (${cart.count})'),
-                          Text(
-                            formatPrice(cart.totalPrice),
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () => _checkout(context),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          child: const Text('Checkout'),
-                        ),
-                      ),
-                    ],
+          : _CheckoutBar(
+              count: cart.count,
+              total: cart.totalPrice,
+              onCheckout: () => _checkout(context),
+            ),
+    );
+  }
+
+  Widget _dismissibleLine(BuildContext context, CartItem item) {
+    final bloc = context.read<CartBloc>();
+    return Dismissible(
+      key: ValueKey('${item.drink.id}_${item.size.name}'),
+      direction: DismissDirection.endToStart,
+      background: const SwipeDeleteBackground(),
+      onDismissed: (_) => _removeLine(context, item),
+      child: _CartLine(
+        item: item,
+        onMinus: () => bloc.add(ChangeQuantityEvent(item, -1)),
+        // Disabled at the limit, so the user sees why nothing happens.
+        onPlus: item.canIncrease
+            ? () => bloc.add(ChangeQuantityEvent(item, 1))
+            : null,
+        onRemove: () => _removeLine(context, item),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String text;
+
+  const _SectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context)
+          .textTheme
+          .titleMedium
+          ?.copyWith(fontWeight: FontWeight.w800),
+    );
+  }
+}
+
+/// "Pickup at Bean & Brew": tells the user how the order works before they
+/// pay (order ahead, no delivery), like the store card in Starbucks / Drinkit.
+class _PickupCard extends StatelessWidget {
+  const _PickupCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: scheme.primary,
+              child: Icon(Icons.storefront, color: scheme.onPrimary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Pickup at Bean & Brew',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
-                ),
+                  Text(
+                    'Ready in about 10 minutes after you order',
+                    style: TextStyle(color: scheme.onPrimaryContainer),
+                  ),
+                ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtotal / pickup / total. Pickup is free: the price is the total.
+class _Summary extends StatelessWidget {
+  final int total;
+
+  const _Summary(this.total);
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    Widget row(String label, String value, {TextStyle? style}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: style ?? muted)),
+              Text(value, style: style ?? muted),
+            ],
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          children: [
+            row('Subtotal', formatPrice(total)),
+            row('Pickup', 'Free'),
+            const Divider(height: 16),
+            row(
+              'Total',
+              formatPrice(total),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sticky bottom bar: the total and the big Checkout button.
+class _CheckoutBar extends StatelessWidget {
+  final int count;
+  final int total;
+  final VoidCallback onCheckout;
+
+  const _CheckoutBar({
+    required this.count,
+    required this.total,
+    required this.onCheckout,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 8,
+      color: scheme.surfaceContainerLowest,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
+          child: Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Total ($count)',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                  Text(
+                    formatPrice(total),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onCheckout,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54),
+                  ),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Checkout'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Empty cart: a friendly picture, a short text and the way back.
+class _EmptyCart extends StatelessWidget {
+  const _EmptyCart();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 112,
+              height: 112,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.local_cafe_outlined,
+                size: 52,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Your cart is empty',
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Add something tasty from the menu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.tonal(
+              onPressed: () => Navigator.maybePop(context),
+              child: const Text('Back to menu'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -222,6 +409,7 @@ class _OrderSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -231,7 +419,20 @@ class _OrderSheet extends StatelessWidget {
           children: [
             const Text(
               'Confirm your order',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(Icons.storefront, size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Pickup at Bean & Brew · about 10 min',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Flexible(
@@ -240,12 +441,28 @@ class _OrderSheet extends StatelessWidget {
                 children: [
                   for (final item in items)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
                         children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: ShapeDecoration(
+                              color: scheme.surfaceContainerHigh,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Text(
+                              '${item.quantity}x',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '${item.quantity} x ${item.drink.name}'
+                              '${item.drink.name}'
                               '${item.drink.hasSizes ? ' (${item.size.label})' : ''}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -271,25 +488,19 @@ class _OrderSheet extends StatelessWidget {
                 Text(
                   formatPrice(total),
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    child: const Text('Place order'),
-                  ),
-                ),
-              ],
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              child: const Text('Place order'),
             ),
           ],
         ),
@@ -298,6 +509,7 @@ class _OrderSheet extends StatelessWidget {
   }
 }
 
+/// One line of the cart: photo, name, size, price and the stepper.
 class _CartLine extends StatelessWidget {
   final CartItem item;
   final VoidCallback onMinus;
@@ -314,89 +526,74 @@ class _CartLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final drink = item.drink;
-    return Card(
-      elevation: 0,
-      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      // Opaque: hides the red swipe strip until the line moves.
+      color: Theme.of(context).cardTheme.color ?? scheme.surfaceContainerLowest,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: DrinkBanner(drink: drink, iconSize: 28),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                width: 76,
+                height: 76,
+                child: DrinkBanner(drink: drink, iconSize: 30),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    drink.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 2),
+                  Text(
+                    drink.hasSizes
+                        ? '${item.size.label} · ${item.size.volume} · '
+                            '${formatPrice(item.unitPrice)}'
+                        : formatPrice(item.unitPrice),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      Text(
-                        drink.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            formatPrice(item.total),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ),
-                      Text(
-                        drink.hasSizes
-                            ? 'Size ${item.size.label} (${item.size.volume}) - ${formatPrice(item.unitPrice)}'
-                            : formatPrice(item.unitPrice),
-                        style: TextStyle(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant),
+                      // At quantity 1 the "–" becomes a trash can (Remove).
+                      QuantityStepper(
+                        value: item.quantity,
+                        onMinus: onMinus,
+                        onPlus: onPlus,
+                        onRemove: onRemove,
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Remove',
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                IconButton.outlined(
-                  tooltip: 'Decrease quantity',
-                  onPressed: onMinus,
-                  icon: const Icon(Icons.remove),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    '${item.quantity}',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton.outlined(
-                  tooltip: 'Increase quantity',
-                  onPressed: onPlus,
-                  icon: const Icon(Icons.add),
-                ),
-                const Spacer(),
-                Text(
-                  formatPrice(item.total),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
