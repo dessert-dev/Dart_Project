@@ -13,7 +13,7 @@
 | `CartBloc` | `lib/blocs/cart/cart_bloc.dart`: `on<Event>(handler)` + `emit(new CartState)`, `onChange` сохраняет корзину в prefs |
 | Кнопки Add в каталоге | `product_list_screen.dart` (`_toggleCart`), `product_detail_screen.dart` (`_addToCart`): `context.read<CartBloc>().add(AddProductEvent(...))` |
 | Иконка корзины со счётчиком | `product_list_screen.dart`, AppBar: `BlocBuilder<CartBloc, CartState>(buildWhen: (a, b) => a.count != b.count)` вокруг `Badge` |
-| Экран 3: корзина | `lib/screens/cart_screen.dart`: строки, кнопка удаления (`RemoveLineEvent`), итог (`state.totalPrice`), **Clear All** (сначала диалог `showConfirmDialog` из `lib/widgets/confirm_dialog.dart`, потом `ClearCartEvent`), UNDO (`RestoreCartEvent`) |
+| Экран 3: корзина | `lib/screens/cart_screen.dart`: строки, кнопка удаления (`RemoveLineEvent`), итог (`state.totalPrice`), **Clear All** (общая кнопка из `lib/widgets/clear_all.dart`: сначала вопрос Cancel / Clear `confirmClearAll`, потом `ClearCartEvent`), UNDO (`RestoreCartEvent`) |
 | Где стоят провайдеры | `lib/main.dart`: `MultiBlocProvider(AuthCubit, CartBloc)` выше `MaterialApp`, внутри `MultiProvider(Settings, Notes, Favorites)` |
 | Выход | `profile_screen.dart`: карточка с e-mail (`ValueKey('accountEmail')`) и кнопка **Log out** (`ValueKey('logoutButton')`) -> `AuthCubit.logout()` -> `pushAndRemoveUntil(LoginScreen)` |
 
