@@ -11,6 +11,7 @@
 | Проверка включён ли GPS | `LocationService.isServiceEnabled()` (`Geolocator.isLocationServiceEnabled()`), `LocationService.fetch()`; экран `journal_screen.dart`, `_fetchLocation()`: SnackBar с действием **Settings** -> `openLocationSettings()` |
 | Камера / галерея | `lib/services/photo_service.dart`, `PhotoService.pick(ImageSource)`: `imageQuality: 80`, `maxWidth: 1080`, результат `PhotoResult(status, path)` со статусами `ok / cancelled / denied / permanentlyDenied` |
 | Запрос разрешения камеры | `PhotoService.pick`: на Android/iOS перед `ImageSource.camera` вызывается `Permission.camera.request()`; `isPermanentlyDenied` -> диалог **Open settings** -> `openAppSettings()`; `denied` -> SnackBar. На web этот шаг пропускается (браузер спрашивает сам) |
+| Камера в браузере | `lib/screens/web_camera_screen.dart` (только web, пакет `camera`). Выбор объектива в `lib/services/camera_lenses.dart` (`CameraLenses`): по имени камеры (`Back Camera`, `Back Ultra Wide Camera`, `Front Camera`) открывается основная задняя; кнопка смены камеры переключает фронтальная / задняя за одно нажатие (`flipTarget`); кнопки **0.5× / 1× / 2×** и щипок (`onScaleUpdate`) как в обычной камере, `choose()` решает, сменить объектив или приблизить. Зум браузера `setZoomLevel`, если браузер его не умеет, превью увеличивается `Transform.scale`, а снимок обрезается по центру (`lib/services/image_crop.dart`) |
 | Копия фото | `PhotoService._keep`: файл из кэша копируется в `getApplicationDocumentsDirectory()/journal/<timestamp>.jpg` (на web не копируется) |
 | Превью | `lib/widgets/journal_photo.dart`, `JournalPhoto`: `Image.file(File(path))`, на web `Image.network`, `errorBuilder` для битого файла; рамка `ClipRRect(radius 16)` 4:3, иконка `photo_camera_outlined` и «No photo yet», если фото нет |
 | Геолокация | `lib/services/location_service.dart`: `checkPermission` -> `requestPermission` (если `denied`) -> `deniedForever`: диалог **Open settings** (`Geolocator.openAppSettings()`) -> `getCurrentPosition(locationSettings: LocationSettings(accuracy: high, timeLimit: 15 s))`. Ошибки превращаются в `LocationException(reason)`: `serviceDisabled / denied / deniedForever / timeout / other` |
@@ -103,6 +104,12 @@ camera» + наше объяснение), поэтому он должен яс
 Пока ждём камеру или GPS (секунды), пользователь может закрыть экран. После `await` контекст и `State` могли быть
 уничтожены, и `setState` или `ScaffoldMessenger.of(context)` бросят ошибку. Проверка `if (!mounted) return;` это
 защита (и требование линтера `use_build_context_synchronously`).
+
+**Почему на iPhone раньше фронтальная камера включалась только с 3-го нажатия?**
+Safari показывает каждый объектив iPhone отдельной камерой (Back Camera, Back Ultra Wide Camera, Back Dual Wide Camera,
+Back Triple Camera...). Старая кнопка шла по списку по очереди. Теперь `CameraLenses.flipTarget` сразу выбирает
+фронтальную, а из фронтальной возвращает основную заднюю. Логика без плагина, поэтому покрыта тестами
+(`test/web_camera_test.dart`, `test/web_camera_screen_test.dart` с подставной камерой).
 
 **Почему `PhotoService` и `LocationService` отдельные классы?**
 Плагины недоступны в тестах (нет платформы). Экран получает сервисы через конструктор, тесты подставляют фейки,
