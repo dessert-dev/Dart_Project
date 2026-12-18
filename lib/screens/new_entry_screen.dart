@@ -296,7 +296,7 @@ class _NewEntryScreenState extends State<NewEntryScreen> {
               Text('No photo yet', style: textTheme.titleSmall),
               const SizedBox(height: 2),
               Text(
-                'Saved at 80% quality',
+                'Saved at 80% quality, max 1600 px',
                 style: textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
