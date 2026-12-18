@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/journal_entry.dart';
-import '../providers/journal_provider.dart';
+import '../utils/date_format.dart';
 import '../widgets/journal_photo.dart';
 
 /// Full-screen view of a saved journal photo: pinch / scroll to zoom
@@ -118,7 +118,7 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                               size: 16, color: Colors.white70),
                           const SizedBox(width: 4),
                           Text(
-                            JournalProvider.formatDate(entry.createdAt),
+                            formatDateTime(entry.createdAt),
                             style: textTheme.bodySmall
                                 ?.copyWith(color: Colors.white70),
                           ),

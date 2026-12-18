@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../models/drink.dart';
-import '../models/product.dart';
 import '../blocs/cart/cart_bloc.dart';
 import '../blocs/cart/cart_event.dart';
+import '../models/drink.dart';
+import '../models/product.dart';
 import '../providers/favorites_provider.dart';
+import '../utils/snackbar.dart';
 import '../widgets/image_carousel.dart';
 import '../widgets/share_sheet.dart';
 import 'cart_screen.dart';
@@ -27,27 +28,24 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _quantity = 1;
 
   Product get _p => widget.product;
-  Drink get _drink => _p.toDrink();
+
+  /// Built once: the product never changes while this screen is open.
+  late final Drink _drink = _p.toDrink();
   int get _unitPrice => _drink.priceFor(_size);
 
   void _addToCart() {
     context.read<CartBloc>().add(
           AddProductEvent(_p, size: _size, quantity: _quantity),
         );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('${_p.title} x$_quantity added to cart'),
-          action: SnackBarAction(
-            label: 'CART',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const CartScreen()),
-            ),
-          ),
-        ),
-      );
+    showSnack(
+      context,
+      '${_p.title} x$_quantity added to cart',
+      actionLabel: 'CART',
+      onAction: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const CartScreen()),
+      ),
+    );
   }
 
   @override

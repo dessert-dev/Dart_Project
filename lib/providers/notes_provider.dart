@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note_item.dart';
 import '../services/local_storage.dart';
+import '../utils/date_format.dart';
 
 /// A removed note with its old index (for UNDO).
 class RemovedNote {
@@ -50,12 +51,6 @@ class NotesProvider extends ChangeNotifier {
         jsonEncode(_notes.map((n) => n.toJson()).toList()),
       );
 
-  /// "2026-12-01 14:30", without extra packages.
-  static String formatDate(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
-  }
-
   /// Prepends a new note (newest first) and saves. Empty titles are ignored.
   void add(String title) {
     final text = title.trim();
@@ -65,7 +60,8 @@ class NotesProvider extends ChangeNotifier {
     while (_notes.any((n) => n.id == '$id')) {
       id++;
     }
-    final note = NoteItem(id: '$id', title: text, dateText: formatDate(now));
+    final note =
+        NoteItem(id: '$id', title: text, dateText: formatDateTime(now));
     _notes = [note, ..._notes]; // a NEW list, never insert() into the old one
     notifyListeners();
     _save();
