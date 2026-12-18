@@ -4,8 +4,9 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 /// LAB 13 in the browser: `image_picker` cannot switch on a webcam in desktop
-/// Chrome (it only opens a file chooser). This screen shows a live webcam
+/// Chrome (it only opens a file chooser). This screen shows a live camera
 /// preview with the `camera` package (browser getUserMedia) and takes a photo.
+/// On a phone it starts with the back camera; the flip button switches.
 ///
 /// Flow: live preview -> shutter -> review the shot -> "Retake" or
 /// "Use photo". The back arrow (top left) cancels at any time.
@@ -17,12 +18,29 @@ class WebCameraScreen extends StatefulWidget {
 
   @override
   State<WebCameraScreen> createState() => _WebCameraScreenState();
+
+  /// Index of the camera to start with: the BACK camera when there is one
+  /// (a phone browser lists the front camera first, so `cameras.first`
+  /// always opened the selfie camera), otherwise the first one (a laptop
+  /// webcam).
+  @visibleForTesting
+  static int preferredIndex(List<CameraDescription> cameras) {
+    final back = cameras.indexWhere(
+      (c) => c.lensDirection == CameraLensDirection.back,
+    );
+    return back == -1 ? 0 : back;
+  }
 }
 
 class _WebCameraScreenState extends State<WebCameraScreen> {
   CameraController? _controller;
   String? _error;
   bool _taking = false;
+  bool _switching = false;
+
+  /// All cameras of the device and the one in use (flip button).
+  List<CameraDescription> _cameras = const [];
+  int _cameraIndex = 0;
 
   /// The photo being reviewed (data: url); null while the live preview shows.
   String? _shot;
@@ -34,16 +52,37 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
   }
 
   Future<void> _open() async {
-    CameraController? opening; // kept outside try: freed if initialize fails
     try {
       // The browser shows its own "Allow camera?" prompt here.
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
-        _fail('No camera found on this computer.');
+        _fail('No camera found on this device.');
         return;
       }
+      _cameras = cameras;
+      await _start(WebCameraScreen.preferredIndex(cameras));
+    } catch (_) {
+      _fail('Could not open the camera.');
+    }
+  }
+
+  /// Front <-> back. The old stream is stopped first: a phone cannot run
+  /// two cameras at once.
+  Future<void> _flip() async {
+    if (_cameras.length < 2 || _switching || _taking) return;
+    setState(() => _switching = true);
+    final old = _controller;
+    setState(() => _controller = null);
+    await _release(old);
+    await _start((_cameraIndex + 1) % _cameras.length);
+    if (mounted) setState(() => _switching = false);
+  }
+
+  Future<void> _start(int index) async {
+    CameraController? opening; // kept outside try: freed if initialize fails
+    try {
       final controller = opening = CameraController(
-        cameras.first,
+        _cameras[index],
         ResolutionPreset.high, // 1280x720: enough for the journal, not huge
         enableAudio: false,
       );
@@ -52,7 +91,10 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
         await controller.dispose();
         return;
       }
-      setState(() => _controller = controller);
+      setState(() {
+        _controller = controller;
+        _cameraIndex = index;
+      });
     } on CameraException catch (e) {
       await _release(opening);
       // camera_web codes: CameraAccessDenied, cameraPermission, ...
@@ -206,19 +248,37 @@ class _WebCameraScreenState extends State<WebCameraScreen> {
     );
   }
 
-  /// Live preview: the shutter in the middle (Cancel is the back arrow).
+  /// Live preview: the shutter in the middle, the flip button on the right
+  /// (only when the device has more than one camera), like the system
+  /// camera app. Cancel is the back arrow.
   Widget _cameraControls(CameraController? controller) {
     if (controller == null) return const SizedBox(height: 96);
-    return Center(
-      heightFactor: 1,
-      child: FloatingActionButton.large(
-        key: const ValueKey('shutterButton'),
-        tooltip: 'Take photo',
-        onPressed: _taking ? null : _take,
-        child: _taking
-            ? const CircularProgressIndicator()
-            : const Icon(Icons.camera_alt),
-      ),
+    final canFlip = _cameras.length > 1;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        const SizedBox(width: 56),
+        FloatingActionButton.large(
+          key: const ValueKey('shutterButton'),
+          tooltip: 'Take photo',
+          onPressed: _taking ? null : _take,
+          child: _taking
+              ? const CircularProgressIndicator()
+              : const Icon(Icons.camera_alt),
+        ),
+        SizedBox(
+          width: 56,
+          child: canFlip
+              ? IconButton.filledTonal(
+                  key: const ValueKey('flipCamera'),
+                  tooltip: 'Switch camera',
+                  iconSize: 28,
+                  onPressed: _switching || _taking ? null : _flip,
+                  icon: const Icon(Icons.flip_camera_ios_outlined),
+                )
+              : null,
+        ),
+      ],
     );
   }
 
