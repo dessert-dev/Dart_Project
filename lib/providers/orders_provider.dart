@@ -8,6 +8,14 @@ import '../models/drink.dart';
 import '../models/order.dart';
 import '../services/local_storage.dart';
 
+/// A removed order with its old index (for UNDO).
+class RemovedOrder {
+  final Order order;
+  final int index;
+
+  const RemovedOrder(this.order, this.index);
+}
+
 /// The order history: every checkout is saved here (newest first).
 ///
 /// Same approach as NotesProvider / JournalProvider: a NEW list on every
@@ -67,6 +75,29 @@ class OrdersProvider extends ChangeNotifier {
     notifyListeners();
     _save();
     return order;
+  }
+
+  /// Removes one order and saves. Returns it for UNDO (or null).
+  RemovedOrder? remove(String id) {
+    final i = _orders.indexWhere((o) => o.id == id);
+    if (i == -1) return null;
+    final removed = RemovedOrder(_orders[i], i);
+    _orders = [
+      for (final o in _orders)
+        if (o.id != id) o,
+    ];
+    notifyListeners();
+    _save();
+    return removed;
+  }
+
+  /// UNDO for [remove]: puts the order back at its old index.
+  void restore(Order order, int index) {
+    if (_orders.any((o) => o.id == order.id)) return;
+    final at = index > _orders.length ? _orders.length : index;
+    _orders = [..._orders.take(at), order, ..._orders.skip(at)];
+    notifyListeners();
+    _save();
   }
 
   /// Deletes the whole history and returns it for UNDO.

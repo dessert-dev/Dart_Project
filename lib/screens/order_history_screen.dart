@@ -10,9 +10,12 @@ import '../providers/orders_provider.dart';
 import '../utils/date_format.dart';
 import '../utils/snackbar.dart';
 import '../widgets/clear_all.dart';
+import '../widgets/swipe_delete_background.dart';
 import 'cart_screen.dart';
 
-/// Every placed order, newest first, with "Order again".
+/// Every placed order, newest first, with "Order again". One order is
+/// deleted with a swipe to the left or its trash button, all of them with
+/// Clear All; UNDO works for both, like everywhere else in the app.
 class OrderHistoryScreen extends StatelessWidget {
   const OrderHistoryScreen({super.key});
 
@@ -26,6 +29,18 @@ class OrderHistoryScreen extends StatelessWidget {
         context,
         MaterialPageRoute<void>(builder: (_) => const CartScreen()),
       ),
+    );
+  }
+
+  void _delete(BuildContext context, Order order) {
+    final orders = context.read<OrdersProvider>();
+    final removed = orders.remove(order.id);
+    if (removed == null) return;
+    showSnack(
+      context,
+      'Order #${order.number} deleted',
+      actionLabel: 'UNDO',
+      onAction: () => orders.restore(removed.order, removed.index),
     );
   }
 
@@ -78,10 +93,18 @@ class OrderHistoryScreen extends StatelessWidget {
                         );
                       }
                       final order = orders[index - 1];
-                      return _OrderCard(
+                      return Dismissible(
                         key: ValueKey(order.id),
-                        order: order,
-                        onOrderAgain: () => _orderAgain(context, order),
+                        direction: DismissDirection.endToStart,
+                        background: SwipeDeleteBackground(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        onDismissed: (_) => _delete(context, order),
+                        child: _OrderCard(
+                          order: order,
+                          onOrderAgain: () => _orderAgain(context, order),
+                          onDelete: () => _delete(context, order),
+                        ),
                       );
                     },
                   ),
@@ -95,9 +118,13 @@ class OrderHistoryScreen extends StatelessWidget {
 class _OrderCard extends StatelessWidget {
   final Order order;
   final VoidCallback onOrderAgain;
+  final VoidCallback onDelete;
 
-  const _OrderCard(
-      {super.key, required this.order, required this.onOrderAgain});
+  const _OrderCard({
+    required this.order,
+    required this.onOrderAgain,
+    required this.onDelete,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -114,19 +141,37 @@ class _OrderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // "Order #0123 / date ........ [trash]", like a journal row.
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    'Order #${order.number}',
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Order #${order.number}',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatDateTime(order.createdAt),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  formatDateTime(order.createdAt),
-                  style: textTheme.bodySmall?.copyWith(
+                IconButton(
+                  key: ValueKey('deleteOrder_${order.id}'),
+                  tooltip: 'Delete order',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete,
+                  icon: Icon(
+                    Icons.delete_outline,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),

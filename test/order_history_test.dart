@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:coffee_house/blocs/cart/cart_bloc.dart';
+import 'package:coffee_house/models/drink.dart';
 import 'package:coffee_house/providers/orders_provider.dart';
 import 'package:coffee_house/screens/order_history_screen.dart';
 
@@ -34,6 +35,13 @@ final _savedOrder = jsonEncode([
     ],
   },
 ]);
+
+/// The cart lines of the saved order (2 x Latte (L) + 1 x Cheesecake).
+List<CartItem> _items() => [
+      for (final raw
+          in (jsonDecode(_savedOrder) as List).first['items'] as List)
+        CartItem.fromJson(raw as Map<String, dynamic>),
+    ];
 
 Future<void> _openHistory(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Profile & Notes'));
@@ -113,6 +121,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Order #0123'), findsOneWidget);
     expect(prefs.getString('order_history'), contains('1765540000000123'));
+  });
+
+  testWidgets('one order: trash button or swipe deletes, UNDO brings it back',
+      (tester) async {
+    final prefs = await mockPrefs({'order_history': _savedOrder});
+    await tester.pumpWidget(testApp(prefs, session: loggedInSession));
+    await tester.pumpAndSettle();
+    await _openHistory(tester);
+
+    await tester.tap(find.byTooltip('Delete order'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No orders yet'), findsOneWidget);
+    expect(find.text('Order #0123 deleted'), findsOneWidget);
+    expect(prefs.getString('order_history'), '[]');
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order #0123'), findsOneWidget);
+
+    await tester.drag(find.text('Order #0123'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No orders yet'), findsOneWidget);
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order #0123'), findsOneWidget);
+    expect(prefs.getString('order_history'), contains('1765540000000123'));
+  });
+
+  test('OrdersProvider.remove / restore keep the place', () async {
+    final orders = OrdersProvider();
+    final a = orders.place(_items(), now: DateTime(2026, 12, 1))!;
+    final b = orders.place(_items(), now: DateTime(2026, 12, 2))!;
+    final c = orders.place(_items(), now: DateTime(2026, 12, 3))!;
+    expect(orders.orders.map((o) => o.id), [c.id, b.id, a.id]);
+
+    final removed = orders.remove(b.id)!;
+    expect(removed.index, 1);
+    expect(orders.remove('nope'), isNull);
+    orders.restore(removed.order, removed.index);
+    orders.restore(removed.order, removed.index); // no duplicates
+    expect(orders.orders.map((o) => o.id), [c.id, b.id, a.id]);
   });
 
   test('OrdersProvider.clear / restoreAll: new orders stay on top', () async {
