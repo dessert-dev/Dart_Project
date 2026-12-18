@@ -10,7 +10,7 @@
 | Имя пользователя | `user_display_name` (String) | `TextField` + кнопка **Save** -> `SettingsProvider.saveDisplayName`; геттер `displayName` = `getString(...) ?? 'Guest User'` |
 | Заметки | `notes_list` (String с JSON) | `NoteItem` (`toJson`, `factory fromJson`), `NotesProvider.add / toggle / remove / restore`, каждый метод вызывает `_save()` = `jsonEncode(list.map(toJson).toList())` |
 | Холодный рестарт | | `SettingsProvider` и `NotesProvider` читают prefs в конструкторе, поэтому данные есть уже на первом кадре |
-| Корзина и избранное (бонус) | `cart_items`, `favorite_ids` | `CartProvider(prefs:)`, `FavoritesProvider(prefs:)`; `Drink/CartItem.toJson/fromJson` |
+| Корзина и избранное (бонус) | `cart_items`, `favorite_ids` | `CartBloc(prefs:)` (до LAB 12 `CartProvider`), `FavoritesProvider(prefs:)`; `Drink/CartItem.toJson/fromJson` |
 
 Экран один: **Profile & Notes** (иконка с человечком в AppBar меню): шапка «Hello, <имя>», поле имени + Save,
 переключатель Dark mode, поле «New note» + список (чекбокс, зачёркивание, удаление свайпом влево или корзинкой, с UNDO).
@@ -69,7 +69,7 @@ Prefs умеют хранить только примитивы: `bool`, `int`, 
 которого требует LAB 10. Мы храним только пользовательские данные (имя, тему, заметки, корзину, избранное).
 
 **Что если JSON в prefs повреждён?**
-`NotesProvider._load` и `CartProvider._load` оборачивают `jsonDecode` в `try/catch`: при ошибке список
+`NotesProvider._load` и `CartBloc._load` оборачивают `jsonDecode` в `try/catch`: при ошибке список
 пустой, приложение не падает (есть тесты).
 
 **Ограничения SharedPreferences, чем отличается от Hive / sqflite?**
