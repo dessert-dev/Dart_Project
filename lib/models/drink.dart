@@ -104,11 +104,18 @@ class Drink extends Equatable {
 /// Immutable (LAB 12): a change creates a new object with [copyWith], so
 /// the CartBloc can compare states with Equatable.
 class CartItem extends Equatable {
+  /// Upper limit for one line: protects the total from absurd values
+  /// (a stuck "+" button, a corrupt saved cart).
+  static const maxQuantity = 99;
+
   final Drink drink;
   final DrinkSize size;
   final int quantity;
 
   const CartItem({required this.drink, required this.size, this.quantity = 1});
+
+  /// Can "+" still be pressed for this line?
+  bool get canIncrease => quantity < maxQuantity;
 
   CartItem copyWith({int? quantity}) =>
       CartItem(drink: drink, size: size, quantity: quantity ?? this.quantity);
@@ -131,7 +138,8 @@ class CartItem extends Equatable {
           (s) => s.name == json['size'],
           orElse: () => DrinkSize.small,
         ),
-        quantity: ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, 999),
+        quantity:
+            ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, maxQuantity),
       );
 }
 

@@ -21,6 +21,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  /// name@domain.tld: one "@", no spaces, a dot in the domain part.
+  /// ("a.b@c" and "@x.kz" were accepted by the old contains() check.)
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -116,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: (value) {
                         final v = value?.trim() ?? '';
-                        return v.contains('@') && v.contains('.')
+                        return _emailPattern.hasMatch(v)
                             ? null
                             : 'Enter a valid email';
                       },

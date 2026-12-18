@@ -38,6 +38,17 @@ class RemoveProductEvent extends CartEvent {
   List<Object?> get props => [productId];
 }
 
+/// "Order again": puts ready-made lines (e.g. from the order history)
+/// into the cart, merged with what is already there.
+class AddItemsEvent extends CartEvent {
+  final List<CartItem> items;
+
+  const AddItemsEvent(this.items);
+
+  @override
+  List<Object?> get props => [items];
+}
+
 /// "Clear All".
 class ClearCartEvent extends CartEvent {
   const ClearCartEvent();
@@ -53,7 +64,7 @@ class RemoveLineEvent extends CartEvent {
   List<Object?> get props => [item];
 }
 
-/// +1 / -1 for one line; the quantity never goes below 1.
+/// +1 / -1 for one line; the quantity stays within 1..CartItem.maxQuantity.
 class ChangeQuantityEvent extends CartEvent {
   final CartItem item;
   final int delta;

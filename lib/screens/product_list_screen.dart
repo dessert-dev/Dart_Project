@@ -3,14 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../models/drink.dart';
-import '../models/product.dart';
-import '../models/sort_mode.dart';
 import '../blocs/cart/cart_bloc.dart';
 import '../blocs/cart/cart_event.dart';
 import '../blocs/cart/cart_state.dart';
+import '../models/drink.dart';
+import '../models/product.dart';
+import '../models/sort_mode.dart';
 import '../providers/favorites_provider.dart';
 import '../services/product_service.dart';
+import '../utils/snackbar.dart';
 import '../widgets/catalog_grid_card.dart';
 import '../widgets/catalog_header.dart';
 import '../widgets/catalog_list_tile.dart';
@@ -21,8 +22,8 @@ import '../widgets/size_picker_sheet.dart';
 import '../widgets/swipe_delete_background.dart';
 import '../widgets/swipe_favorite_background.dart';
 import 'cart_screen.dart';
-import 'profile_screen.dart';
 import 'product_detail_screen.dart';
+import 'profile_screen.dart';
 
 /// The 3 production UI states of the cloud feed.
 enum LoadState { loading, success, error }
@@ -90,7 +91,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         if (!_categories.contains(_category)) _category = 'All';
         _state = LoadState.success;
       });
-      if (!showSpinner) _snack('Menu updated');
+      if (!showSpinner) showSnack(context, 'Menu updated');
     } on ApiException catch (e) {
       _fail(e.message, silent: !showSpinner);
     } catch (_) {
@@ -102,7 +103,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     if (!mounted) return;
     if (silent && _products.isNotEmpty) {
       // Keep the old list on screen and just tell the user.
-      _snack(message);
+      showSnack(context, message);
       return;
     }
     setState(() {
@@ -126,7 +127,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
       final matchesFavorite = !_onlyFavorites || favorites.isFavorite(p.id);
       final matchesQuery = q.isEmpty ||
           p.title.toLowerCase().contains(q) ||
-          p.category.toLowerCase().contains(q);
+          p.category.toLowerCase().contains(q) ||
+          p.tags.any((t) => t.toLowerCase().contains(q));
       return matchesCategory && matchesFavorite && matchesQuery;
     }).toList();
 
@@ -140,25 +142,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
       case SortMode.rating:
         result.sort((a, b) => b.rating.compareTo(a.rating));
       case SortMode.name:
-        result.sort((a, b) => a.title.compareTo(b.title));
+        // Case-insensitive: "affogato" must not land after "Zebra Cake".
+        result.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
     }
     return result;
   }
 
   // ---------- helpers ----------
-
-  void _snack(String message, {String? actionLabel, VoidCallback? onAction}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: actionLabel == null
-              ? null
-              : SnackBarAction(label: actionLabel, onPressed: onAction!),
-        ),
-      );
-  }
 
   /// "Add to Cart" toggle: in the cart -> remove every size, with UNDO;
   /// products with sizes -> S / M / L sheet first; others -> add right away.
@@ -170,7 +162,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
       // Copy of the cart BEFORE the removal: UNDO restores it exactly.
       final backup = bloc.state.items;
       bloc.add(RemoveProductEvent(drink.id));
-      _snack(
+      showSnack(
+        context,
         '${drink.name} removed from cart',
         actionLabel: 'UNDO',
         onAction: () => bloc.add(RestoreCartEvent(backup)),
@@ -186,7 +179,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
 
     bloc.add(AddProductEvent(product, size: size));
-    _snack(
+    showSnack(
+      context,
       drink.hasSizes
           ? '${drink.name} (${size.label}) added to cart'
           : '${drink.name} added to cart',
@@ -198,7 +192,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   /// Favorites view only: removes the product from favorites, with UNDO.
   void _removeFavorite(Product item, FavoritesProvider favorites) {
     if (favorites.isFavorite(item.id)) favorites.toggle(item.id);
-    _snack(
+    showSnack(
+      context,
       '${item.title} removed from favorites',
       actionLabel: 'UNDO',
       onAction: () {

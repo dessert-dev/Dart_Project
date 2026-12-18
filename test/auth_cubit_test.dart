@@ -143,4 +143,24 @@ void main() {
       await sub.cancel();
     });
   });
+
+  test('a second login while loading is ignored', () async {
+    final storage = FakeSessionStorage();
+    final cubit = AuthCubit(
+      storage,
+      delay: const Duration(milliseconds: 50),
+    );
+    final states = <AuthState>[];
+    final sub = cubit.stream.listen(states.add);
+
+    final first = cubit.login('student@narxoz.kz', '123456');
+    await cubit.login('student@narxoz.kz', '123456'); // double tap
+    await first;
+    await Future<void>.delayed(Duration.zero);
+
+    expect(states, [const AuthLoading(), ok]);
+    expect(storage.saves, 1, reason: 'only one session must be created');
+    await sub.cancel();
+    await cubit.close();
+  });
 }

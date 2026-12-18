@@ -201,4 +201,58 @@ void main() {
       expect(CartBloc(prefs: prefs).state.items, isEmpty);
     });
   });
+
+  group('quantity limit', () {
+    test('adding is capped at CartItem.maxQuantity', () async {
+      bloc.add(AddProductEvent(a, quantity: CartItem.maxQuantity - 1));
+      bloc.add(AddProductEvent(a, quantity: 5));
+      await settle();
+      expect(bloc.state.items.single.quantity, CartItem.maxQuantity);
+      expect(bloc.state.items.single.canIncrease, isFalse);
+    });
+
+    test('ChangeQuantityEvent never goes above the limit', () async {
+      bloc.add(AddProductEvent(a, quantity: CartItem.maxQuantity));
+      await settle();
+      final line = bloc.state.items.single;
+      bloc.add(ChangeQuantityEvent(line, 1));
+      await settle();
+      expect(bloc.state.items.single.quantity, CartItem.maxQuantity);
+    });
+
+    test('a saved quantity above the limit is clamped on load', () async {
+      final prefs = await mockPrefs({
+        'cart_items': '[{"drink": {"id": "product_1", "name": "X", '
+            '"price": 100}, "size": "small", "quantity": 5000}]',
+      });
+      final restored = CartBloc(prefs: prefs);
+      expect(restored.state.items.single.quantity, CartItem.maxQuantity);
+      await restored.close();
+    });
+  });
+
+  group('AddItemsEvent (order again)', () {
+    test('merges ready-made lines with the cart', () async {
+      bloc.add(AddProductEvent(a, size: DrinkSize.large));
+      await settle();
+      final drinkA = a.toDrink();
+      final drinkB = b.toDrink();
+      bloc.add(AddItemsEvent([
+        CartItem(drink: drinkA, size: DrinkSize.large, quantity: 2),
+        CartItem(drink: drinkB, size: DrinkSize.small),
+      ]));
+      await settle();
+      expect(bloc.state.items.length, 2);
+      expect(bloc.state.items[0].quantity, 3); // 1 + 2, same line
+      expect(bloc.state.items[1].drink.id, drinkB.id);
+      expect(bloc.state.count, 4);
+    });
+
+    test('an empty list changes nothing', () async {
+      final before = bloc.state;
+      bloc.add(const AddItemsEvent([]));
+      await settle();
+      expect(bloc.state, same(before));
+    });
+  });
 }

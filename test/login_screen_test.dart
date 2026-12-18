@@ -66,6 +66,16 @@ void main() {
     expect(find.byType(ProductListScreen), findsOneWidget);
   });
 
+  for (final bad in ['a.b@c', '@narxoz.kz', 'stu dent@narxoz.kz']) {
+    testWidgets('e-mail "$bad" is rejected by the form', (tester) async {
+      await _pumpApp(tester, await mockPrefs());
+      await _fill(tester, bad, '123456');
+      await tester.tap(find.byKey(const ValueKey('loginButton')));
+      await tester.pump();
+      expect(find.text('Enter a valid email'), findsOneWidget);
+    });
+  }
+
   testWidgets('form validation: bad e-mail and short password', (tester) async {
     await _pumpApp(tester, await mockPrefs());
     await _fill(tester, 'nope', '123');

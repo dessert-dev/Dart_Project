@@ -40,6 +40,8 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> login(String email, String password) async {
+    // A second tap while the request runs must not start a second login.
+    if (state is AuthLoading) return;
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || password.isEmpty) {
       emit(const AuthError('Enter email and password'));

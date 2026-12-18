@@ -20,6 +20,7 @@ class CartBloc extends Bloc<CartEvent, CartState> {
       : _prefs = prefs,
         super(CartState(_load(prefs))) {
     on<AddProductEvent>(_onAdd);
+    on<AddItemsEvent>(_onAddItems);
     on<RemoveProductEvent>(_onRemoveProduct);
     on<ClearCartEvent>((event, emit) => emit(CartState()));
     on<RemoveLineEvent>(_onRemoveLine);
@@ -44,20 +45,40 @@ class CartBloc extends Bloc<CartEvent, CartState> {
     return const [];
   }
 
-  void _onAdd(AddProductEvent event, Emitter<CartState> emit) {
-    final drink = event.product.toDrink(); // id becomes `product_<id>`
-    final items = List<CartItem>.of(state.items);
+  /// Adds [line] to [items]: the same drink + size is merged into one line.
+  /// The quantity is capped at [CartItem.maxQuantity].
+  static void _merge(List<CartItem> items, CartItem line) {
+    if (line.quantity < 1) return;
     final index = items.indexWhere(
-      (i) => i.drink.id == drink.id && i.size == event.size,
+      (i) => i.drink.id == line.drink.id && i.size == line.size,
     );
     if (index == -1) {
       items.add(
-        CartItem(drink: drink, size: event.size, quantity: event.quantity),
+        line.copyWith(quantity: line.quantity.clamp(1, CartItem.maxQuantity)),
       );
     } else {
+      final sum = items[index].quantity + line.quantity;
       items[index] = items[index].copyWith(
-        quantity: items[index].quantity + event.quantity,
+        quantity: sum.clamp(1, CartItem.maxQuantity),
       );
+    }
+  }
+
+  void _onAdd(AddProductEvent event, Emitter<CartState> emit) {
+    final drink = event.product.toDrink(); // id becomes `product_<id>`
+    final items = List<CartItem>.of(state.items);
+    _merge(
+      items,
+      CartItem(drink: drink, size: event.size, quantity: event.quantity),
+    );
+    emit(CartState(items));
+  }
+
+  void _onAddItems(AddItemsEvent event, Emitter<CartState> emit) {
+    if (event.items.isEmpty) return;
+    final items = List<CartItem>.of(state.items);
+    for (final line in event.items) {
+      _merge(items, line);
     }
     emit(CartState(items));
   }
@@ -74,11 +95,10 @@ class CartBloc extends Bloc<CartEvent, CartState> {
 
   void _onChangeQuantity(ChangeQuantityEvent event, Emitter<CartState> emit) {
     final index = state.items.indexOf(event.item);
-    if (index == -1 || event.item.quantity + event.delta < 1) return;
+    final next = event.item.quantity + event.delta;
+    if (index == -1 || next < 1 || next > CartItem.maxQuantity) return;
     final items = List<CartItem>.of(state.items);
-    items[index] = event.item.copyWith(
-      quantity: event.item.quantity + event.delta,
-    );
+    items[index] = event.item.copyWith(quantity: next);
     emit(CartState(items));
   }
 
