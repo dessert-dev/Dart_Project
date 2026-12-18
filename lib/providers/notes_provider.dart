@@ -92,6 +92,30 @@ class NotesProvider extends ChangeNotifier {
     return removed;
   }
 
+  /// Removes every note and saves. Returns the old list for UNDO.
+  List<NoteItem> clear() {
+    final old = _notes;
+    if (old.isEmpty) return const [];
+    _notes = [];
+    notifyListeners();
+    _save();
+    return old;
+  }
+
+  /// UNDO for [clear]: brings the old notes back after any note written
+  /// in the meantime (newest first stays true), without duplicates.
+  void restoreAll(List<NoteItem> old) {
+    final ids = {for (final n in _notes) n.id};
+    final missing = [
+      for (final n in old)
+        if (!ids.contains(n.id)) n,
+    ];
+    if (missing.isEmpty) return;
+    _notes = [..._notes, ...missing];
+    notifyListeners();
+    _save();
+  }
+
   /// UNDO for [remove]: puts the note back at its old index.
   void restore(NoteItem note, int index) {
     if (_notes.any((n) => n.id == note.id)) return;

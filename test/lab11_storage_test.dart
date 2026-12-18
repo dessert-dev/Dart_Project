@@ -45,6 +45,31 @@ void main() {
   });
 
   group('NotesProvider', () {
+    test('clear removes all (saved), restoreAll keeps newer notes on top',
+        () async {
+      final prefs = await _prefs();
+      final notes = NotesProvider(prefs);
+      expect(notes.clear(), isEmpty); // nothing to clear
+
+      notes.add('first');
+      notes.add('second');
+      final old = notes.clear();
+      expect(notes.notes, isEmpty);
+      expect(NotesProvider(prefs).notes, isEmpty); // saved to disk
+
+      notes.add('written later');
+      notes.restoreAll(old);
+      notes.restoreAll(old); // a second UNDO adds no duplicates
+      expect(
+        notes.notes.map((n) => n.title),
+        ['written later', 'second', 'first'],
+      );
+      expect(
+        NotesProvider(prefs).notes.map((n) => n.title),
+        ['written later', 'second', 'first'],
+      );
+    });
+
     test('add prepends, toggle, remove, restore are saved to disk', () async {
       final prefs = await _prefs();
       final notes = NotesProvider(prefs);

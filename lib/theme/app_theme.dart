@@ -48,6 +48,9 @@ class AppTheme {
         margin: EdgeInsets.zero,
         color: scheme.surfaceContainerLowest,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        // Ripples and hover colors of the tiles inside stay in the rounded
+        // shape (no square corners poking out).
+        clipBehavior: Clip.antiAlias,
       ),
       chipTheme: ChipThemeData(
         shape: pill,
