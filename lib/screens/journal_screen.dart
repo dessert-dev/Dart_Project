@@ -7,6 +7,8 @@ import '../models/journal_entry.dart';
 import '../providers/journal_provider.dart';
 import '../services/location_service.dart';
 import '../services/photo_service.dart';
+import '../utils/date_format.dart';
+import '../utils/snackbar.dart';
 import '../widgets/journal_photo.dart';
 import '../widgets/swipe_delete_background.dart';
 import 'photo_viewer_screen.dart';
@@ -40,24 +42,20 @@ class _JournalScreenState extends State<JournalScreen> {
 
   @override
   void dispose() {
+    // Leaving the screen throws the unsaved draft away: delete its file too.
+    _discardDraftFile();
     _captionController.dispose();
     super.dispose();
   }
 
-  // ---------------------------------------------------------------- helpers
-
-  void _snack(String message, {String? actionLabel, VoidCallback? onAction}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: actionLabel == null
-              ? null
-              : SnackBarAction(label: actionLabel, onPressed: onAction!),
-        ),
-      );
+  /// Deletes the file of the draft photo, unless it is about to be [kept]
+  /// (Retake returned the very same path).
+  void _discardDraftFile({String? kept}) {
+    final path = _photoPath;
+    if (path != null && path != kept) widget.photoService.delete(path);
   }
+
+  // ---------------------------------------------------------------- helpers
 
   /// "Open settings" dialog for a permission that was denied for good.
   Future<void> _settingsDialog({
@@ -98,6 +96,7 @@ class _JournalScreenState extends State<JournalScreen> {
     if (!mounted) return; // the screen may be closed while the camera is open
     switch (result.status) {
       case PhotoStatus.ok:
+        _discardDraftFile(kept: result.path); // Retake replaces the draft
         setState(() {
           _photoPath = result.path;
           _fix = null;
@@ -107,7 +106,7 @@ class _JournalScreenState extends State<JournalScreen> {
       case PhotoStatus.cancelled:
         break; // the user closed the picker: nothing to do
       case PhotoStatus.denied:
-        _snack('Camera permission denied');
+        showSnack(context, 'Camera permission denied');
       case PhotoStatus.permanentlyDenied:
         await _settingsDialog(
           title: 'Camera permission needed',
@@ -120,6 +119,7 @@ class _JournalScreenState extends State<JournalScreen> {
 
   /// Drops the draft photo (and its location) without saving anything.
   void _removePhoto() {
+    _discardDraftFile();
     setState(() {
       _photoPath = null;
       _fix = null;
@@ -161,13 +161,14 @@ class _JournalScreenState extends State<JournalScreen> {
     if (failure == null) return;
     switch (failure) {
       case LocationFailure.serviceDisabled:
-        _snack(
+        showSnack(
+          context,
           'Location services are off. Turn on GPS.',
           actionLabel: 'Settings',
           onAction: widget.locationService.openLocationSettings,
         );
       case LocationFailure.denied:
-        _snack('Location permission denied');
+        showSnack(context, 'Location permission denied');
       case LocationFailure.deniedForever:
         await _settingsDialog(
           title: 'Location permission needed',
@@ -178,7 +179,7 @@ class _JournalScreenState extends State<JournalScreen> {
         );
       case LocationFailure.timeout:
       case LocationFailure.other:
-        _snack('Could not get location');
+        showSnack(context, 'Could not get location');
     }
   }
 
@@ -189,7 +190,7 @@ class _JournalScreenState extends State<JournalScreen> {
     final path = _photoPath;
     if (path == null) return;
     if (caption.isEmpty) {
-      _snack('Write a caption first');
+      showSnack(context, 'Write a caption first');
       return;
     }
     final now = DateTime.now();
@@ -211,18 +212,25 @@ class _JournalScreenState extends State<JournalScreen> {
       _fix = null;
       _fixTime = null;
     });
-    _snack('Entry saved');
+    showSnack(context, 'Entry saved');
   }
 
   void _delete(JournalEntry entry) {
     final journal = context.read<JournalProvider>();
     final removed = journal.remove(entry.id);
     if (removed == null) return;
-    _snack(
+    final photos = widget.photoService; // the screen may be gone later
+    showSnack(
+      context,
       'Entry deleted',
       actionLabel: 'UNDO',
       onAction: () => journal.restore(removed.entry, removed.index),
-    );
+    ).closed.then((_) {
+      // UNDO is no longer possible: delete the photo file for good, unless
+      // the entry came back (UNDO pressed).
+      final restored = journal.entries.any((e) => e.id == entry.id);
+      if (!restored) photos.delete(entry.imagePath);
+    });
   }
 
   // ------------------------------------------------------------------- build
@@ -473,7 +481,7 @@ class _JournalScreenState extends State<JournalScreen> {
                                         style: textTheme.bodySmall,
                                       ),
                                       Text(
-                                        JournalProvider.formatDate(
+                                        formatDateTime(
                                           entry.createdAt,
                                         ),
                                         style: textTheme.bodySmall?.copyWith(
@@ -552,8 +560,7 @@ class _JournalScreenState extends State<JournalScreen> {
         row('Longitude', fix.longitude.toStringAsFixed(6)),
         row('Accuracy', '±${fix.accuracy.round()} m'),
         if (fix.altitude != null) row('Altitude', '${fix.altitude!.round()} m'),
-        if (_fixTime != null)
-          row('Time', JournalProvider.formatDate(_fixTime!)),
+        if (_fixTime != null) row('Time', formatDateTime(_fixTime!)),
       ],
     );
   }

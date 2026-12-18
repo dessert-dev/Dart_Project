@@ -53,12 +53,6 @@ class JournalProvider extends ChangeNotifier {
         jsonEncode(_entries.map((e) => e.toJson()).toList()),
       );
 
-  /// "2026-12-12 14:05", without extra packages.
-  static String formatDate(DateTime d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
-  }
-
   /// Prepends the entry (newest first) and saves.
   void add(JournalEntry entry) {
     _entries = [entry, ..._entries]; // a NEW list, never insert()

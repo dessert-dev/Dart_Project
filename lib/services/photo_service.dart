@@ -62,9 +62,28 @@ class PhotoService {
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory('${docs.path}/journal');
     if (!await dir.exists()) await dir.create(recursive: true);
-    final target = '${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final target = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.jpg';
     await File(file.path).copy(target);
     return target;
+  }
+
+  /// Deletes a picture that [pick] copied into the app's own `journal`
+  /// folder (a discarded draft, a deleted diary entry). Without this every
+  /// photo would stay on the phone forever.
+  ///
+  /// Anything outside that folder (a data: url on web, a gallery file on
+  /// desktop) is never touched. Errors are swallowed: a file that cannot be
+  /// deleted must never break the journal.
+  Future<void> delete(String path) async {
+    if (kIsWeb || !_isMobile || path.startsWith('data:')) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      if (!path.startsWith('${docs.path}/journal/')) return;
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (e) {
+      debugPrint('PhotoService.delete failed: ${e.runtimeType}');
+    }
   }
 
   /// Opens the settings page of the app ("Don't ask again" recovery).

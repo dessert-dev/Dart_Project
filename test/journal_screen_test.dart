@@ -20,6 +20,7 @@ class FakePhotos extends PhotoService {
   PhotoResult result;
   ImageSource? lastSource;
   int settingsOpened = 0;
+  final deleted = <String>[];
 
   FakePhotos(
       [this.result = const PhotoResult(PhotoStatus.ok, '/fake/coffee.jpg')]);
@@ -35,6 +36,9 @@ class FakePhotos extends PhotoService {
     settingsOpened++;
     return true;
   }
+
+  @override
+  Future<void> delete(String path) async => deleted.add(path);
 }
 
 /// Overrides only the low-level calls: the real [fetch] flow is tested.
@@ -209,10 +213,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(photos.lastSource, ImageSource.camera);
 
+    // Retake returned the same file: it must not be deleted.
+    expect(photos.deleted, isEmpty);
+
     await tester.tap(find.byKey(const ValueKey('removePhoto')));
     await tester.pumpAndSettle();
     expect(find.text('No photo yet'), findsOneWidget);
     expect(find.text('Location not fetched'), findsOneWidget);
+    expect(photos.deleted, ['/fake/coffee.jpg']); // the draft file is gone
+  });
+
+  testWidgets('Retake with a new file deletes the old draft file',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final location = FakeLocation()
+      ..gate = (Completer<GeoFix>()..complete(_fix));
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, location: location));
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+
+    photos.result = const PhotoResult(PhotoStatus.ok, '/fake/second.jpg');
+    await tester.tap(find.byKey(const ValueKey('retakePhoto')));
+    await tester.pumpAndSettle();
+    expect(photos.deleted, ['/fake/coffee.jpg']);
+  });
+
+  testWidgets('leaving the screen deletes an unsaved draft, not saved ones',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final location = FakeLocation()
+      ..gate = (Completer<GeoFix>()..complete(_fix));
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, location: location));
+
+    // 1st photo is saved as an entry: its file must stay.
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('captionField')), 'Saved one');
+    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
+    await tester.pumpAndSettle();
+    expect(photos.deleted, isEmpty);
+
+    // 2nd photo is a draft when the screen closes.
+    photos.result = const PhotoResult(PhotoStatus.ok, '/fake/draft.jpg');
+    await _takePhoto(tester);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox()); // screen disposed
+    expect(photos.deleted, ['/fake/draft.jpg']);
   });
 
   testWidgets('cancelled picker: nothing changes', (tester) async {
@@ -411,6 +462,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Latte art'), findsOneWidget);
     expect(prefs.getString('journal_entries'), contains('Latte art'));
+  });
+
+  testWidgets('photo file is deleted only when UNDO is no longer possible',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final photos = FakePhotos();
+    final journal = JournalProvider(prefs)
+      ..add(_entry('1', 'Keep me'))
+      ..add(_entry('2', 'Delete me'));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: journal,
+        child: MaterialApp(
+          home: JournalScreen(
+            locationService: FakeLocation(),
+            photoService: photos,
+          ),
+        ),
+      ),
+    );
+
+    // Deleted + UNDO: the file stays.
+    await tester.drag(find.text('Keep me'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(photos.deleted, isEmpty);
+
+    // Deleted, SnackBar times out: the file is removed.
+    await tester.drag(find.text('Delete me'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(photos.deleted, isEmpty, reason: 'UNDO is still on screen');
+    await tester.pump(const Duration(seconds: 10)); // SnackBar closes
+    await tester.pumpAndSettle();
+    expect(photos.deleted, ['/fake/2.jpg']);
   });
 
   testWidgets('Profile tile opens the Photo Journal', (tester) async {
