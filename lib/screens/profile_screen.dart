@@ -10,6 +10,7 @@ import '../providers/orders_provider.dart';
 import '../providers/settings_provider.dart';
 import '../utils/snackbar.dart';
 import '../widgets/clear_all.dart';
+import '../widgets/swipe_delete_background.dart';
 import 'journal_screen.dart';
 import 'login_screen.dart';
 import 'order_history_screen.dart';
@@ -344,16 +345,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   )
                 else
                   Card(
+                    // Clips the red swipe strip to the card's round corners.
+                    clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         for (var i = 0; i < notes.notes.length; i++) ...[
                           if (i > 0) const Divider(height: 1, indent: 64),
-                          _NoteTile(
-                            note: notes.notes[i],
-                            onToggle: () => context
-                                .read<NotesProvider>()
-                                .toggle(notes.notes[i].id),
-                            onDelete: () => _deleteNote(notes.notes[i]),
+                          // Swipe left = delete with UNDO, like the cart
+                          // and the photo journal; the trash button too.
+                          Dismissible(
+                            key: ValueKey(notes.notes[i].id),
+                            direction: DismissDirection.endToStart,
+                            background: const SwipeDeleteBackground(),
+                            onDismissed: (_) => _deleteNote(notes.notes[i]),
+                            child: _NoteTile(
+                              note: notes.notes[i],
+                              onToggle: () => context
+                                  .read<NotesProvider>()
+                                  .toggle(notes.notes[i].id),
+                              onDelete: () => _deleteNote(notes.notes[i]),
+                            ),
                           ),
                         ],
                       ],
@@ -410,7 +421,6 @@ class _NoteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
-      key: ValueKey(note.id),
       contentPadding: const EdgeInsets.only(left: 8, right: 4),
       leading: Checkbox(
         value: note.isCompleted,

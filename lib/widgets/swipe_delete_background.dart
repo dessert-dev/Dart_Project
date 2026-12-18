@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'swipe_action_background.dart';
 
 /// Red "Delete" strip, revealed while a row is swiped right-to-left.
-/// Used where swiping really deletes something (cart line, journal entry),
-/// always with UNDO.
+/// Used where swiping really deletes something (cart line, journal entry,
+/// order, note), always with UNDO.
 class SwipeDeleteBackground extends StatelessWidget {
   final BorderRadius? borderRadius;
 

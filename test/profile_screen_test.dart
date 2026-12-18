@@ -121,6 +121,37 @@ void main() {
     expect(prefs.getString('notes_list'), contains('second'));
   });
 
+  testWidgets('swipe left deletes a note; UNDO puts it back in place',
+      (tester) async {
+    final prefs = await _prefs();
+    await _openProfile(tester, prefs);
+    await _addNote(tester, 'first');
+    await _addNote(tester, 'second');
+    await tester.ensureVisible(find.text('second'));
+    await tester.pumpAndSettle();
+
+    // a short drag is not enough: the row springs back
+    await tester.drag(find.text('second'), const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsOneWidget);
+
+    await tester.drag(find.text('second'), const Offset(-700, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('second'), findsNothing);
+    expect(find.text('Note deleted'), findsOneWidget);
+    expect(find.text('1 note · 0 done'), findsOneWidget);
+    expect(prefs.getString('notes_list'), isNot(contains('second')));
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 notes · 0 done'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('second')).dy,
+      lessThan(tester.getTopLeft(find.text('first')).dy),
+    );
+    expect(prefs.getString('notes_list'), contains('second'));
+  });
+
   testWidgets('Clear All notes asks first; Cancel keeps them, UNDO returns',
       (tester) async {
     final prefs = await _prefs();
