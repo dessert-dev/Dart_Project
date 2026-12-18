@@ -17,6 +17,7 @@ import 'services/deep_link_service.dart';
 import 'services/local_storage.dart';
 import 'services/product_service.dart';
 import 'services/session_storage.dart';
+import 'theme/app_theme.dart';
 import 'widgets/deep_link_handler.dart';
 
 Future<void> main() async {
@@ -78,12 +79,6 @@ class CoffeeApp extends StatefulWidget {
 }
 
 class _CoffeeAppState extends State<CoffeeApp> {
-  static const _seed = Color(0xFF6F4E37);
-
-  static const _snackBarTheme = SnackBarThemeData(
-    behavior: SnackBarBehavior.floating,
-  );
-
   // Lets the deep link handler (which sits above MaterialApp) push routes.
   final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -133,20 +128,8 @@ class _CoffeeAppState extends State<CoffeeApp> {
                 navigatorKey: _navigatorKey,
                 title: 'Bean & Brew',
                 debugShowCheckedModeBanner: false,
-                theme: ThemeData(
-                  useMaterial3: true,
-                  colorScheme: ColorScheme.fromSeed(seedColor: _seed),
-                  scaffoldBackgroundColor: const Color(0xFFFBF6F0),
-                  snackBarTheme: _snackBarTheme,
-                ),
-                darkTheme: ThemeData(
-                  useMaterial3: true,
-                  colorScheme: ColorScheme.fromSeed(
-                    seedColor: _seed,
-                    brightness: Brightness.dark,
-                  ),
-                  snackBarTheme: _snackBarTheme,
-                ),
+                theme: AppTheme.light(),
+                darkTheme: AppTheme.dark(),
                 themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
                 home: loggedIn
                     ? ProductListScreen(service: widget.productService)
