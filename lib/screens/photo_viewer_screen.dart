@@ -45,6 +45,12 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black54,
         foregroundColor: Colors.white,
+        // The app theme gives titles a dark color: white on this black bar.
+        titleTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
         title: Text(entry.caption, overflow: TextOverflow.ellipsis),
       ),
       body: Stack(
