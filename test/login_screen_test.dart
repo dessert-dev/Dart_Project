@@ -182,12 +182,16 @@ void main() {
 
       await tester.tap(find.text('Clear All'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirmClearCart')));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Your cart is empty'), findsOneWidget);
       await tester.tap(find.text('UNDO'));
       await tester.pumpAndSettle();
       expect(find.text('Total (2)'), findsOneWidget);
 
       await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirmClearCart')));
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();

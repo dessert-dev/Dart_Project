@@ -566,6 +566,26 @@ void main() {
       expect(find.text('UNDO'), findsNothing);
     });
 
+    testWidgets('Clear All asks first; Cancel keeps the cart', (tester) async {
+      await _openMenu(tester);
+      await _addLatte(tester);
+      await tester.tap(find.byTooltip('Cart'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear the cart?'), findsOneWidget);
+      expect(
+        find.text('The item will be removed from your cart.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clear the cart?'), findsNothing);
+      expect(find.text('Total (1)'), findsOneWidget);
+      expect(_cart(tester).count, 1);
+    });
+
     testWidgets('Clear All empties the cart and UNDO brings it back', (
       tester,
     ) async {
@@ -578,6 +598,10 @@ void main() {
       expect(find.text('Total (2)'), findsOneWidget);
 
       await tester.tap(find.text('Clear All'));
+      await tester.pumpAndSettle();
+      expect(find.text('All 2 items will be removed from your cart.'),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirmClearCart')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Your cart is empty'), findsOneWidget);
 

@@ -9,6 +9,7 @@ import '../models/order.dart';
 import '../providers/orders_provider.dart';
 import '../utils/date_format.dart';
 import '../utils/snackbar.dart';
+import '../widgets/confirm_dialog.dart';
 import 'cart_screen.dart';
 
 /// Every placed order, newest first, with "Order again".
@@ -30,25 +31,15 @@ class OrderHistoryScreen extends StatelessWidget {
 
   Future<void> _confirmClear(BuildContext context) async {
     final orders = context.read<OrdersProvider>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Clear order history?'),
-        content: const Text('All past orders will be deleted.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirmClearHistory'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Clear order history?',
+      message: 'All past orders will be deleted. This cannot be undone.',
+      confirmLabel: 'Clear',
+      icon: Icons.receipt_long_outlined,
+      confirmKey: const ValueKey('confirmClearHistory'),
     );
-    if (ok == true) orders.clear();
+    if (ok) orders.clear();
   }
 
   @override

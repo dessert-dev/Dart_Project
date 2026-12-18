@@ -7,6 +7,7 @@ import '../blocs/cart/cart_event.dart';
 import '../models/drink.dart';
 import '../providers/orders_provider.dart';
 import '../utils/snackbar.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/drink_banner.dart';
 import '../widgets/quantity_stepper.dart';
 import '../widgets/swipe_delete_background.dart';
@@ -36,8 +37,21 @@ class CartScreen extends StatelessWidget {
     );
   }
 
-  void _clearAll(BuildContext context) {
+  /// Asks first ("Clear the cart?"); after Clear there is still UNDO.
+  Future<void> _clearAll(BuildContext context) async {
     final bloc = context.read<CartBloc>();
+    final count = bloc.state.count;
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Clear the cart?',
+      message: count == 1
+          ? 'The item will be removed from your cart.'
+          : 'All $count items will be removed from your cart.',
+      confirmLabel: 'Clear',
+      icon: Icons.remove_shopping_cart_outlined,
+      confirmKey: const ValueKey('confirmClearCart'),
+    );
+    if (!ok || !context.mounted) return;
     final backup = bloc.state.items;
     bloc.add(const ClearCartEvent());
     showSnack(
@@ -96,18 +110,7 @@ class CartScreen extends StatelessWidget {
     final items = cart.items;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your cart'),
-        actions: [
-          if (items.isNotEmpty)
-            TextButton.icon(
-              onPressed: () => _clearAll(context),
-              icon: const Icon(Icons.delete_sweep_outlined),
-              label: const Text('Clear All'),
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Your cart')),
       body: SafeArea(
         child: items.isEmpty
             ? const _EmptyCart()
@@ -119,8 +122,17 @@ class CartScreen extends StatelessWidget {
                     children: [
                       const _PickupCard(),
                       const SizedBox(height: 20),
-                      _SectionTitle(
-                        '${cart.count} ${cart.count == 1 ? 'item' : 'items'}',
+                      // "3 items ............ [Clear All]"
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _SectionTitle(
+                              '${cart.count} '
+                              '${cart.count == 1 ? 'item' : 'items'}',
+                            ),
+                          ),
+                          _ClearAllButton(onPressed: () => _clearAll(context)),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Card(
@@ -177,6 +189,30 @@ class CartScreen extends StatelessWidget {
             : null,
         onRemove: () => _removeLine(context, item),
       ),
+    );
+  }
+}
+
+/// Soft red pill: visible, but calmer than a full red button.
+class _ClearAllButton extends StatelessWidget {
+  final VoidCallback onPressed;
+
+  const _ClearAllButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton.tonalIcon(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: scheme.errorContainer.withValues(alpha: 0.7),
+        foregroundColor: scheme.onErrorContainer,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+      label: const Text('Clear All'),
     );
   }
 }
