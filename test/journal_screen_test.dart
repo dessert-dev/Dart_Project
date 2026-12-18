@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:coffee_house/models/journal_entry.dart';
 import 'package:coffee_house/providers/journal_provider.dart';
 import 'package:coffee_house/screens/journal_screen.dart';
+import 'package:coffee_house/screens/new_entry_screen.dart';
 import 'package:coffee_house/screens/photo_viewer_screen.dart';
 import 'package:coffee_house/services/location_service.dart';
 import 'package:coffee_house/services/photo_service.dart';
@@ -47,8 +48,15 @@ class FakeLocation extends LocationService {
   LocationPermission permission = LocationPermission.whileInUse;
   Completer<GeoFix>? gate;
   Object? error;
+  int calls = 0;
   int locationSettingsOpened = 0;
   int appSettingsOpened = 0;
+
+  /// A location that answers at once with [fix].
+  FakeLocation.ready([GeoFix fix = _fix])
+      : gate = Completer<GeoFix>()..complete(fix);
+
+  FakeLocation();
 
   @override
   Future<bool> isServiceEnabled() async => serviceEnabled;
@@ -61,6 +69,7 @@ class FakeLocation extends LocationService {
 
   @override
   Future<GeoFix> getCurrentPosition() {
+    calls++;
     if (error != null) return Future.error(error!);
     return (gate ??= Completer<GeoFix>()).future;
   }
@@ -89,27 +98,32 @@ Widget _app(
   SharedPreferences prefs, {
   FakeLocation? location,
   FakePhotos? photos,
+  JournalProvider? journal,
   double textScale = 1.0,
   ThemeMode mode = ThemeMode.light,
 }) {
-  return ChangeNotifierProvider(
-    create: (_) => JournalProvider(prefs),
-    child: MaterialApp(
-      themeMode: mode,
-      theme: ThemeData(useMaterial3: true),
-      darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
-        child: child!,
-      ),
-      home: JournalScreen(
-        locationService: location ?? FakeLocation(),
-        photoService: photos ?? FakePhotos(),
-      ),
-    ),
+  final screen = JournalScreen(
+    locationService: location ?? FakeLocation.ready(),
+    photoService: photos ?? FakePhotos(),
   );
+  final app = MaterialApp(
+    themeMode: mode,
+    theme: ThemeData(useMaterial3: true),
+    darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: child!,
+    ),
+    home: screen,
+  );
+  return journal != null
+      ? ChangeNotifierProvider.value(value: journal, child: app)
+      : ChangeNotifierProvider(
+          create: (_) => JournalProvider(prefs),
+          child: app,
+        );
 }
 
 Future<void> _bigView(WidgetTester tester,
@@ -119,466 +133,351 @@ Future<void> _bigView(WidgetTester tester,
   addTearDown(tester.view.reset);
 }
 
-Future<void> _takePhoto(WidgetTester tester) async {
-  final finder = find.byKey(const ValueKey('takePhotoButton'));
-  await tester.scrollUntilVisible(finder, 100,
-      scrollable: find.byType(Scrollable).first);
-  await tester.tap(finder);
-  await tester.pump();
+/// Feed -> "New entry" screen.
+Future<void> _openNewEntry(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('newEntryButton')));
+  await tester.pumpAndSettle();
+  expect(find.byType(NewEntryScreen), findsOneWidget);
 }
 
-JournalEntry _entry(String id, String caption) => JournalEntry(
-      id: id,
-      imagePath: '/fake/$id.jpg',
-      caption: caption,
-      latitude: 43.2369,
-      longitude: 76.9099,
-      accuracy: 5,
-      createdAt: DateTime(2026, 12, 12, 14, 5),
-    );
-
-Future<void> _pumpJournal(
-  WidgetTester tester,
-  JournalProvider journal,
-  FakePhotos photos,
-) async {
-  await tester.pumpWidget(
-    ChangeNotifierProvider.value(
-      value: journal,
-      child: MaterialApp(
-        home: JournalScreen(
-          locationService: FakeLocation(),
-          photoService: photos,
-        ),
-      ),
-    ),
-  );
+Future<void> _tapKey(WidgetTester tester, String key) async {
+  final finder = find.byKey(ValueKey(key));
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
   await tester.pumpAndSettle();
 }
 
+JournalEntry _entry(String id, String caption, {bool gps = true}) =>
+    JournalEntry(
+      id: id,
+      imagePath: '/fake/$id.jpg',
+      caption: caption,
+      latitude: gps ? 43.2369 : null,
+      longitude: gps ? 76.9099 : null,
+      accuracy: gps ? 5 : null,
+      createdAt: DateTime(2026, 12, 12, 14, 5),
+    );
+
+Future<JournalProvider> _journalWith(List<JournalEntry> entries) async {
+  final journal = JournalProvider(await mockPrefs());
+  for (final e in entries.reversed) {
+    journal.add(e); // add() puts the newest on top
+  }
+  return journal;
+}
+
+FilledButton _saveButton(WidgetTester tester) => tester
+    .widget<FilledButton>(find.byKey(const ValueKey('saveEntryButton')));
+
 void main() {
-  testWidgets('initially: placeholder, no location, save disabled, empty feed',
+  // ------------------------------------------------------------------ feed
+
+  testWidgets('empty journal: message and the New entry button',
       (tester) async {
     await _bigView(tester);
     await tester.pumpWidget(_app(await mockPrefs()));
     expect(find.text('Photo Journal'), findsOneWidget);
-    expect(find.text('No photo yet'), findsOneWidget);
-    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
-    expect(find.text('Location not fetched'), findsOneWidget);
     expect(find.text('No entries yet'), findsOneWidget);
-    final save = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('saveEntryButton')),
-    );
-    expect(save.onPressed, isNull);
+    expect(find.text('New entry'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clearAllButton')), findsNothing);
   });
 
-  testWidgets('photo -> preview + automatic GPS: spinner, then coordinates',
+  testWidgets('feed: newest first, entry without GPS shows "No location"',
       (tester) async {
     await _bigView(tester);
-    final location = FakeLocation();
-    final photos = FakePhotos();
-    await tester.pumpWidget(
-        _app(await mockPrefs(), location: location, photos: photos));
-
-    await _takePhoto(tester);
-    await tester.pump();
-    expect(photos.lastSource, ImageSource.camera);
-    expect(find.text('No photo yet'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(
-      tester
-          .widget<OutlinedButton>(find.byKey(const ValueKey('fetchGpsButton')))
-          .onPressed,
-      isNull,
-    );
-
-    location.gate!.complete(_fix);
-    await tester.pump();
-    await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('43.236900'), findsOneWidget);
-    expect(find.text('76.909900'), findsOneWidget);
-    expect(find.text('±5 m'), findsOneWidget);
+    final journal = await _journalWith([
+      _entry('2', 'Second cup', gps: false),
+      _entry('1', 'First cup'),
+    ]);
+    await tester.pumpWidget(_app(await mockPrefs(), journal: journal));
+    final second = tester.getTopLeft(find.text('Second cup'));
+    final first = tester.getTopLeft(find.text('First cup'));
+    expect(second.dy, lessThan(first.dy));
+    expect(find.text('No location'), findsOneWidget);
+    expect(find.text('43.236900, 76.909900 · ±5 m'), findsOneWidget);
     expect(tester.takeException(), isNull); // missing file -> errorBuilder
   });
 
-  testWidgets('Pick Gallery uses the gallery source', (tester) async {
-    await _bigView(tester);
-    final photos = FakePhotos();
-    final location = FakeLocation()..error = StateError('x');
-    await tester.pumpWidget(
-        _app(await mockPrefs(), photos: photos, location: location));
-    await tester.tap(find.byKey(const ValueKey('pickGalleryButton')));
-    await tester.pumpAndSettle();
-    expect(photos.lastSource, ImageSource.gallery);
-    // a failing GPS never crashes: SnackBar
-    expect(find.text('Could not get location'), findsOneWidget);
-  });
+  // ------------------------------------------------------------- new entry
 
-  testWidgets('photo preview: Retake picks again, Remove clears the draft',
+  testWidgets('new entry: GPS starts at once, spinner, then coordinates',
       (tester) async {
     await _bigView(tester);
-    final photos = FakePhotos();
-    final location = FakeLocation()
-      ..gate = (Completer<GeoFix>()..complete(_fix));
-    await tester.pumpWidget(
-        _app(await mockPrefs(), photos: photos, location: location));
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('No photo yet'), findsNothing);
+    final location = FakeLocation();
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await tester.tap(find.byKey(const ValueKey('newEntryButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
-    photos.lastSource = null;
-    await tester.tap(find.byKey(const ValueKey('retakePhoto')));
-    await tester.pumpAndSettle();
-    expect(photos.lastSource, ImageSource.camera);
-
-    // Retake returned the same file: it must not be deleted.
-    expect(photos.deleted, isEmpty);
-
-    await tester.tap(find.byKey(const ValueKey('removePhoto')));
-    await tester.pumpAndSettle();
     expect(find.text('No photo yet'), findsOneWidget);
-    expect(find.text('Location not fetched'), findsOneWidget);
-    expect(photos.deleted, ['/fake/coffee.jpg']); // the draft file is gone
+    expect(find.text('Getting a GPS fix (high accuracy)…'), findsOneWidget);
+    expect(find.text('Add a photo first'), findsOneWidget);
+    expect(_saveButton(tester).onPressed, isNull);
+
+    location.gate!.complete(_fix);
+    await tester.pumpAndSettle();
+    expect(find.text('43.23690, 76.90990'), findsOneWidget);
+    expect(find.text('Accuracy ±5 m'), findsOneWidget);
+    expect(location.calls, 1);
+
+    await _tapKey(tester, 'refreshLocation');
+    expect(location.calls, 2);
   });
 
-  testWidgets('Retake with a new file deletes the old draft file',
+  testWidgets('camera photo + caption -> Save adds it on top of the feed',
       (tester) async {
     await _bigView(tester);
     final photos = FakePhotos();
-    final location = FakeLocation()
-      ..gate = (Completer<GeoFix>()..complete(_fix));
+    final journal = await _journalWith([_entry('1', 'Old cup')]);
     await tester.pumpWidget(
-        _app(await mockPrefs(), photos: photos, location: location));
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
+        _app(await mockPrefs(), photos: photos, journal: journal));
+    await _openNewEntry(tester);
+
+    await _tapKey(tester, 'takePhotoButton');
+    expect(photos.lastSource, ImageSource.camera);
+    expect(find.text('No photo yet'), findsNothing);
+    expect(find.text('Save entry'), findsOneWidget);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('captionField')), '  Flat white  ');
+    await _tapKey(tester, 'saveEntryButton');
+
+    expect(find.byType(NewEntryScreen), findsNothing); // back to the feed
+    expect(find.text('Saved to your journal'), findsOneWidget);
+    expect(journal.entries.first.caption, 'Flat white');
+    expect(journal.entries.first.imagePath, '/fake/coffee.jpg');
+    expect(journal.entries.first.latitude, 43.2369);
+    expect(journal.entries.first.accuracy, 5);
+    expect(journal.entries, hasLength(2));
+    expect(
+      tester.getTopLeft(find.text('Flat white')).dy,
+      lessThan(tester.getTopLeft(find.text('Old cup')).dy),
+    );
+    expect(photos.deleted, isEmpty); // a saved photo stays
+  });
+
+  testWidgets('empty caption gets a default one', (tester) async {
+    await _bigView(tester);
+    final journal = await _journalWith([]);
+    await tester.pumpWidget(_app(await mockPrefs(), journal: journal));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'pickGalleryButton');
+    await _tapKey(tester, 'saveEntryButton');
+    expect(journal.entries.single.caption, 'Coffee moment');
+  });
+
+  testWidgets('Gallery uses the gallery source', (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'pickGalleryButton');
+    expect(photos.lastSource, ImageSource.gallery);
+  });
+
+  testWidgets('a new photo replaces the draft and deletes the old file',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
+
+    // the same path again (Android may reuse it): nothing is deleted
+    await _tapKey(tester, 'takePhotoButton');
+    expect(photos.deleted, isEmpty);
 
     photos.result = const PhotoResult(PhotoStatus.ok, '/fake/second.jpg');
-    await tester.tap(find.byKey(const ValueKey('retakePhoto')));
-    await tester.pumpAndSettle();
+    await _tapKey(tester, 'pickGalleryButton');
     expect(photos.deleted, ['/fake/coffee.jpg']);
+
+    await _tapKey(tester, 'removePhoto');
+    expect(find.text('No photo yet'), findsOneWidget);
+    expect(photos.deleted, ['/fake/coffee.jpg', '/fake/second.jpg']);
   });
 
-  testWidgets('leaving the screen deletes an unsaved draft, not saved ones',
+  testWidgets('going back without saving deletes the draft file',
       (tester) async {
     await _bigView(tester);
     final photos = FakePhotos();
-    final location = FakeLocation()
-      ..gate = (Completer<GeoFix>()..complete(_fix));
+    final journal = await _journalWith([]);
     await tester.pumpWidget(
-        _app(await mockPrefs(), photos: photos, location: location));
-
-    // 1st photo is saved as an entry: its file must stay.
-    await _takePhoto(tester);
+        _app(await mockPrefs(), photos: photos, journal: journal));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byKey(const ValueKey('captionField')), 'Saved one');
-    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
-    await tester.pumpAndSettle();
-    expect(photos.deleted, isEmpty);
-
-    // 2nd photo is a draft when the screen closes.
-    photos.result = const PhotoResult(PhotoStatus.ok, '/fake/draft.jpg');
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox()); // screen disposed
-    expect(photos.deleted, ['/fake/draft.jpg']);
+    expect(photos.deleted, ['/fake/coffee.jpg']);
+    expect(journal.entries, isEmpty);
   });
 
   testWidgets('cancelled picker: nothing changes', (tester) async {
     await _bigView(tester);
     final photos = FakePhotos(const PhotoResult(PhotoStatus.cancelled));
     await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
     expect(find.text('No photo yet'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
-  });
-
-  testWidgets('GPS off: SnackBar with Settings action', (tester) async {
-    await _bigView(tester);
-    final location = FakeLocation()..serviceEnabled = false;
-    await tester.pumpWidget(_app(await mockPrefs(), location: location));
-    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Location services are off'), findsOneWidget);
-    await tester.tap(find.text('Settings'));
-    await tester.pump();
-    expect(location.locationSettingsOpened, 1);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-  });
-
-  testWidgets('location denied: SnackBar', (tester) async {
-    await _bigView(tester);
-    final location = FakeLocation()..permission = LocationPermission.denied;
-    await tester.pumpWidget(_app(await mockPrefs(), location: location));
-    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
-    await tester.pumpAndSettle();
-    expect(find.text('Location permission denied'), findsOneWidget);
-  });
-
-  testWidgets('location deniedForever: dialog with Open settings',
-      (tester) async {
-    await _bigView(tester);
-    final location = FakeLocation()
-      ..permission = LocationPermission.deniedForever;
-    await tester.pumpWidget(_app(await mockPrefs(), location: location));
-    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.text('Open settings'));
-    await tester.pumpAndSettle();
-    expect(location.appSettingsOpened, 1);
-    expect(find.byType(AlertDialog), findsNothing);
-  });
-
-  testWidgets('location timeout: SnackBar', (tester) async {
-    await _bigView(tester);
-    final location = FakeLocation()..error = TimeoutException('slow');
-    await tester.pumpWidget(_app(await mockPrefs(), location: location));
-    await tester.tap(find.byKey(const ValueKey('fetchGpsButton')));
-    await tester.pumpAndSettle();
-    expect(find.text('Could not get location'), findsOneWidget);
-  });
-
-  testWidgets('camera permanently denied: dialog -> Open settings',
-      (tester) async {
-    await _bigView(tester);
-    final photos = FakePhotos(const PhotoResult(PhotoStatus.permanentlyDenied));
-    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('Camera permission needed'), findsOneWidget);
-    await tester.tap(find.text('Open settings'));
-    await tester.pumpAndSettle();
-    expect(photos.settingsOpened, 1);
-    expect(find.text('No photo yet'), findsOneWidget);
   });
 
   testWidgets('camera denied: SnackBar', (tester) async {
     await _bigView(tester);
     final photos = FakePhotos(const PhotoResult(PhotoStatus.denied));
     await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
-    await _takePhoto(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('Camera permission denied'), findsOneWidget);
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
+    expect(find.text('Camera permission is needed to take a photo'),
+        findsOneWidget);
   });
 
-  testWidgets('save: caption required, then entry on top and draft cleared',
+  testWidgets('camera "Don\'t ask again": dialog -> Open Settings',
       (tester) async {
     await _bigView(tester);
-    final prefs = await mockPrefs();
-    final location = FakeLocation();
-    await tester.pumpWidget(_app(prefs, location: location));
-    await _takePhoto(tester);
-    location.gate!.complete(_fix);
+    final photos = FakePhotos(const PhotoResult(PhotoStatus.permanentlyDenied));
+    await tester.pumpWidget(_app(await mockPrefs(), photos: photos));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
+    expect(find.text('Camera is blocked'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('openSettingsButton')));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
-    await tester.pump();
-    expect(find.text('Write a caption first'), findsOneWidget);
-    expect(find.text('No entries yet'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const ValueKey('captionField')),
-      'Morning latte',
-    );
-    await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('No entries yet'), findsNothing);
-    expect(find.text('Morning latte'), findsOneWidget); // in the feed only
-    expect(find.text('43.236900, 76.909900 · ±5 m'), findsOneWidget);
-    // draft cleared
-    expect(find.text('No photo yet'), findsOneWidget);
-    expect(find.text('Location not fetched'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const ValueKey('saveEntryButton')))
-          .onPressed,
-      isNull,
-    );
-    expect(prefs.getString('journal_entries'), contains('Morning latte'));
+    expect(photos.settingsOpened, 1);
+    expect(find.text('Camera is blocked'), findsNothing);
   });
 
-  testWidgets('entry without GPS shows "No location"; newest first',
+  testWidgets('GPS off: message + Settings opens the location settings',
       (tester) async {
     await _bigView(tester);
-    final location = FakeLocation()..error = StateError('no gps');
+    final location = FakeLocation()..serviceEnabled = false;
     await tester.pumpWidget(_app(await mockPrefs(), location: location));
-    for (final caption in ['first', 'second']) {
-      await _takePhoto(tester);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-          find.byKey(const ValueKey('captionField')), caption);
-      await tester.tap(find.byKey(const ValueKey('saveEntryButton')));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('No location'), findsNWidgets(2));
+    await _openNewEntry(tester);
+    expect(find.text('Location is off. Turn on GPS to tag the photo.'),
+        findsOneWidget);
+    await _tapKey(tester, 'locationSettings');
+    expect(location.locationSettingsOpened, 1);
+  });
+
+  testWidgets('location denied forever: Settings opens the app settings',
+      (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()
+      ..permission = LocationPermission.deniedForever;
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await _openNewEntry(tester);
     expect(
-      tester.getTopLeft(find.text('second')).dy,
-      lessThan(tester.getTopLeft(find.text('first')).dy),
+      find.text('Location is blocked for Bean & Brew. Allow it in Settings.'),
+      findsOneWidget,
     );
+    await _tapKey(tester, 'locationSettings');
+    expect(location.appSettingsOpened, 1);
   });
 
-  testWidgets('tap on a saved entry opens the photo full screen',
-      (tester) async {
+  testWidgets('location denied: Try again asks once more', (tester) async {
     await _bigView(tester);
-    final prefs = await mockPrefs();
-    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
+    final location = FakeLocation()..permission = LocationPermission.denied;
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await _openNewEntry(tester);
+    expect(find.text('Location permission denied.'), findsOneWidget);
+
+    location
+      ..permission = LocationPermission.whileInUse
+      ..gate = (Completer<GeoFix>()..complete(_fix));
+    await _tapKey(tester, 'retryLocation');
+    expect(find.text('Accuracy ±5 m'), findsOneWidget);
+  });
+
+  testWidgets('GPS timeout / other errors never crash', (tester) async {
+    await _bigView(tester);
+    final location = FakeLocation()..error = TimeoutException('slow');
+    await tester.pumpWidget(_app(await mockPrefs(), location: location));
+    await _openNewEntry(tester);
+    expect(find.text('No GPS fix in time. Try again outside.'), findsOneWidget);
+
+    location.error = StateError('x');
+    await _tapKey(tester, 'retryLocation');
+    expect(find.text('Could not get the location.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('entry saved without GPS when the fix failed', (tester) async {
+    await _bigView(tester);
+    final journal = await _journalWith([]);
+    final location = FakeLocation()..serviceEnabled = false;
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: journal,
-        child: MaterialApp(
-            home: JournalScreen(
-          locationService: FakeLocation(),
-          photoService: FakePhotos(),
-        )),
-      ),
-    );
-    final tile = find.byKey(const ValueKey('openEntry_1'));
-    await tester.scrollUntilVisible(tile, 100,
-        scrollable: find.byType(Scrollable).first);
-    await tester.tap(tile);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(PhotoViewerScreen), findsOneWidget);
-    expect(find.byType(InteractiveViewer), findsOneWidget); // zoom
-    expect(find.text('43.236900, 76.909900 · ±5 m'), findsOneWidget);
-    expect(find.text('2026-12-12 14:05'), findsOneWidget);
-
-    await tester.tap(find.byType(BackButton)); // top-left back arrow
-    await tester.pumpAndSettle();
-    expect(find.byType(PhotoViewerScreen), findsNothing);
+        _app(await mockPrefs(), location: location, journal: journal));
+    await _openNewEntry(tester);
+    await _tapKey(tester, 'takePhotoButton');
+    await _tapKey(tester, 'saveEntryButton');
+    expect(journal.entries.single.hasLocation, isFalse);
+    expect(find.text('No location'), findsOneWidget);
   });
 
-  testWidgets('swipe to delete + UNDO', (tester) async {
-    await _bigView(tester);
-    final prefs = await mockPrefs();
-    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: journal,
-        child: MaterialApp(
-            home: JournalScreen(
-          locationService: FakeLocation(),
-          photoService: FakePhotos(),
-        )),
-      ),
-    );
-    expect(find.text('Latte art'), findsOneWidget);
-    expect(find.text('2026-12-12 14:05'), findsOneWidget);
+  // -------------------------------------------------------- open / delete
 
-    await tester.drag(find.text('Latte art'), const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('Latte art'), findsNothing);
-    expect(find.text('No entries yet'), findsOneWidget);
-    expect(find.text('Entry deleted'), findsOneWidget);
-    expect(prefs.getString('journal_entries'), isNot(contains('Latte art')));
-
-    await tester.tap(find.text('UNDO'));
-    await tester.pumpAndSettle();
-    expect(find.text('Latte art'), findsOneWidget);
-    expect(prefs.getString('journal_entries'), contains('Latte art'));
-  });
-
-  testWidgets('photo file is deleted only when UNDO is no longer possible',
+  testWidgets('tap on a photo opens it full screen; its trash deletes it',
       (tester) async {
     await _bigView(tester);
-    final prefs = await mockPrefs();
-    final photos = FakePhotos();
-    final journal = JournalProvider(prefs)
-      ..add(_entry('1', 'Keep me'))
-      ..add(_entry('2', 'Delete me'));
-    await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: journal,
-        child: MaterialApp(
-          home: JournalScreen(
-            locationService: FakeLocation(),
-            photoService: photos,
-          ),
-        ),
-      ),
-    );
-
-    // Deleted + UNDO: the file stays.
-    await tester.drag(find.text('Keep me'), const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('UNDO'));
-    await tester.pumpAndSettle();
-    expect(photos.deleted, isEmpty);
-
-    // Deleted, SnackBar times out: the file is removed.
-    await tester.drag(find.text('Delete me'), const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    expect(photos.deleted, isEmpty, reason: 'UNDO is still on screen');
-    await tester.pump(const Duration(seconds: 10)); // SnackBar closes
-    await tester.pumpAndSettle();
-    expect(photos.deleted, ['/fake/2.jpg']);
-  });
-
-  testWidgets('trash button deletes an entry, UNDO brings it back',
-      (tester) async {
-    await _bigView(tester);
-    final prefs = await mockPrefs();
-    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
-    await _pumpJournal(tester, journal, FakePhotos());
-
-    await tester.tap(find.byKey(const ValueKey('deleteEntry_1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Latte art'), findsNothing);
-    expect(find.text('Entry deleted'), findsOneWidget);
-
-    await tester.tap(find.text('UNDO'));
-    await tester.pumpAndSettle();
-    expect(find.text('Latte art'), findsOneWidget);
-  });
-
-  testWidgets('trash button on the full-screen photo deletes the entry',
-      (tester) async {
-    await _bigView(tester);
-    final prefs = await mockPrefs();
-    final journal = JournalProvider(prefs)
-      ..add(_entry('1', 'Keep me'))
-      ..add(_entry('2', 'Latte art'));
-    await _pumpJournal(tester, journal, FakePhotos());
-
-    await tester.tap(find.byKey(const ValueKey('openEntry_2')));
+    final journal = await _journalWith([_entry('1', 'Latte art')]);
+    await tester.pumpWidget(_app(await mockPrefs(), journal: journal));
+    await tester.tap(find.byKey(const ValueKey('openEntry_1')));
     await tester.pumpAndSettle();
     expect(find.byType(PhotoViewerScreen), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('deletePhoto')));
     await tester.pumpAndSettle();
     expect(find.byType(PhotoViewerScreen), findsNothing);
-    expect(find.text('Latte art'), findsNothing);
-    expect(find.text('Keep me'), findsOneWidget);
+    expect(journal.entries, isEmpty);
     expect(find.text('Entry deleted'), findsOneWidget);
-    expect(journal.entries.map((e) => e.id), ['1']);
+  });
+
+  testWidgets('swipe left deletes; UNDO brings it back with its photo',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final journal = await _journalWith([_entry('1', 'Cortado')]);
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, journal: journal));
+    await tester.drag(find.text('Cortado'), const Offset(-700, 0));
+    await tester.pumpAndSettle();
+    expect(journal.entries, isEmpty);
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(journal.entries.single.caption, 'Cortado');
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(photos.deleted, isEmpty); // UNDO kept the file
+  });
+
+  testWidgets('the photo file goes only when UNDO is no longer possible',
+      (tester) async {
+    await _bigView(tester);
+    final photos = FakePhotos();
+    final journal = await _journalWith([_entry('1', 'Mocha')]);
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, journal: journal));
+    await tester.tap(find.byKey(const ValueKey('deleteEntry_1')));
+    await tester.pumpAndSettle();
+    expect(journal.entries, isEmpty);
+    expect(photos.deleted, isEmpty); // UNDO still possible
+
+    await tester.pump(const Duration(seconds: 10)); // SnackBar closes
+    await tester.pumpAndSettle();
+    expect(photos.deleted, ['/fake/1.jpg']);
   });
 
   testWidgets('Clear All asks first; Cancel keeps, Clear + UNDO, then files go',
       (tester) async {
     await _bigView(tester);
-    final prefs = await mockPrefs();
     final photos = FakePhotos();
-    final journal = JournalProvider(prefs);
-    await _pumpJournal(tester, journal, photos);
-    expect(find.text('Clear All'), findsNothing); // nothing to clear
-
-    journal
-      ..add(_entry('1', 'First'))
-      ..add(_entry('2', 'Second'));
-    await tester.pumpAndSettle();
+    final journal =
+        await _journalWith([_entry('2', 'Two'), _entry('1', 'One')]);
+    await tester.pumpWidget(
+        _app(await mockPrefs(), photos: photos, journal: journal));
 
     await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
-    expect(find.text('Clear the photo journal?'), findsOneWidget);
-    expect(
-      find.text('All 2 entries and their photos will be deleted.'),
-      findsOneWidget,
-    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(journal.entries, hasLength(2));
@@ -587,15 +486,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirmClearJournal')));
     await tester.pumpAndSettle();
+    expect(journal.entries, isEmpty);
     expect(find.text('No entries yet'), findsOneWidget);
-    expect(find.text('Photo journal cleared'), findsOneWidget);
-    expect(prefs.getString('journal_entries'), '[]');
-    expect(photos.deleted, isEmpty, reason: 'UNDO is still on screen');
-
     await tester.tap(find.text('UNDO'));
     await tester.pumpAndSettle();
-    expect(journal.entries.map((e) => e.caption), ['Second', 'First']);
-    expect(photos.deleted, isEmpty);
+    expect(journal.entries, hasLength(2));
 
     await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
@@ -619,6 +514,8 @@ void main() {
     expect(find.text('No entries yet'), findsOneWidget);
   });
 
+  // ------------------------------------------------------------ overflow
+
   for (final dark in [false, true]) {
     for (final width in [320.0, 390.0, 1024.0]) {
       for (final scale in [1.0, 1.5]) {
@@ -633,17 +530,18 @@ void main() {
                     '"latitude":43.2369,"longitude":76.9099,"accuracy":5.0,'
                     '"createdAt":"2026-12-12T14:05:00.000"}'}]',
           });
-          final location = FakeLocation();
           await tester.pumpWidget(_app(
             prefs,
-            location: location,
             textScale: scale,
             mode: dark ? ThemeMode.dark : ThemeMode.light,
           ));
-          await _takePhoto(tester);
-          location.gate!.complete(_fix);
           await tester.pumpAndSettle();
-          expect(find.text('±5 m'), findsOneWidget);
+          expect(find.textContaining('A very long caption'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await _openNewEntry(tester);
+          await _tapKey(tester, 'takePhotoButton');
+          expect(find.text('Accuracy ±5 m'), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
       }

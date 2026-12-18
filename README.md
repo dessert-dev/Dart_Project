@@ -27,7 +27,7 @@ Final project, Mobile Development (RMPFlutter 3301), Narxoz University.
 - **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart; delete one order (swipe or trash button) or all of them, with UNDO.
 - **Profile**: name, settings in one rounded group (dark mode, photo journal, order history), notes (tick a note as done; delete it with a swipe left or the trash button, with UNDO).
 - **One Clear All everywhere** (cart, notes, photo journal, order history): the same red pill next to the section title, the question **Cancel / Clear**, then UNDO.
-- **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view; delete an entry with the trash button (in the list or on the full-screen photo) or a swipe, with UNDO. In a browser the camera starts with the main back camera; the switch button goes front / back in one tap; **0.5× / 1× / 2×** buttons and pinch zoom work like a phone camera (0.5× opens the ultra wide lens when the browser lists it; if the browser cannot zoom, the preview is enlarged and the photo is cropped to match). Photo files of deleted entries and discarded drafts are removed from the phone.
+- **Photo journal**: a feed of big photo cards with caption, GPS coordinates (± accuracy) and time. **New entry** opens its own screen: Camera or Gallery, a preview, a caption, and a GPS fix that starts as soon as the screen opens (a spinner, then the coordinates; if GPS is off or blocked, the reason and a Settings / Try again button). Tap a photo to open it full screen with pinch zoom. Delete an entry with a swipe left or the trash button (in the list or on the full-screen photo), with UNDO. Photo files of deleted entries and discarded drafts are removed from the phone.
 - **Deep links**: `narxoz://store/product/3` opens the product.
 
 ## Run
@@ -60,12 +60,10 @@ adb shell am start -a android.intent.action.VIEW -d "narxoz://store/product/3"
 | `shared_preferences` | theme, name, notes, cart, favorites, journal (JSON) |
 | `flutter_secure_storage` | session token in Keychain (iOS) / KeyStore (Android) |
 | `app_links` | deep links `narxoz://store/product/<id>` |
-| `image_picker`, `camera` | photos: system camera and gallery; webcam in the browser |
-| `web` | crops the photo for the digital zoom of the browser camera |
+| `image_picker` | photos: camera and gallery (80% quality) |
 | `geolocator`, `permission_handler` | GPS position and runtime permissions |
 | `path_provider` | folder where journal photos are kept |
 | `flutter_launcher_icons`, `flutter_native_splash` (dev) | app icon and launch screen |
-| `camera_platform_interface` (dev) | a fake camera for the camera screen tests |
 
 ## Architecture
 
@@ -79,10 +77,9 @@ lib/
   blocs/        auth/ (AuthCubit), cart/ (CartBloc, events, state)
   providers/    settings, notes, favorites, journal, orders (history)
   services/     product_service (HTTP), session_storage (secure token), deep_link_service,
-                photo_service, location_service, local_storage (keys),
-                camera_lenses (which lens, flip, zoom), image_crop (digital zoom)
+                photo_service, location_service, local_storage (keys)
   screens/      login, product_list (menu), product_detail, product_link, cart, profile,
-                order_history, journal, photo_viewer, web_camera
+                order_history, journal (feed), new_entry, photo_viewer
   widgets/      cards, list tiles, carousel, error view, clear_all + confirm_dialog,
                 deep_link_handler, ...
   utils/        showSnack (one SnackBar style for the app), formatDateTime
