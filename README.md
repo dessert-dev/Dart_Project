@@ -25,7 +25,7 @@ Final project, Mobile Development (RMPFlutter 3301), Narxoz University.
 - **Product screen**: Hero animation, photo carousel, size, quantity, share link.
 - **Cart**: pickup info, a compact stepper (at 1 the minus becomes a trash can), quantity 1 to 99 per line, swipe to delete with UNDO, **Clear All** (asks first, then UNDO), price summary, checkout. The badge in the menu updates at once.
 - **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart; delete one order (swipe or trash button) or all of them, with UNDO.
-- **Profile**: name, settings in one rounded group (dark mode, photo journal, order history), notes.
+- **Profile**: name, settings in one rounded group (dark mode, photo journal, order history), notes (tick a note as done; delete it with a swipe left or the trash button, with UNDO).
 - **One Clear All everywhere** (cart, notes, photo journal, order history): the same red pill next to the section title, the question **Cancel / Clear**, then UNDO.
 - **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view; delete an entry with the trash button (in the list or on the full-screen photo) or a swipe, with UNDO. In a browser the camera starts with the main back camera; the switch button goes front / back in one tap; **0.5× / 1× / 2×** buttons and pinch zoom work like a phone camera (0.5× opens the ultra wide lens when the browser lists it; if the browser cannot zoom, the preview is enlarged and the photo is cropped to match). Photo files of deleted entries and discarded drafts are removed from the phone.
 - **Deep links**: `narxoz://store/product/3` opens the product.
