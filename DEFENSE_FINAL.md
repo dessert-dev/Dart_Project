@@ -5,9 +5,12 @@
 
 ## Накануне
 1. Запушить все коммиты и открыть репозиторий в режиме инкогнито: он публичный, скриншоты в README видны.
-2. Собрать и установить релизную версию (работает быстрее отладочной):
+2. Один раз на этом компьютере: Android Studio → Settings → Languages & Frameworks → Android SDK →
+   SDK Tools → **Show Package Details** → NDK (Side by side) → **28.2.13676358** → Apply.
+   Без этого NDK Flutter не собирает приложение под Android (ни `flutter run`, ни APK).
+3. Собрать и установить релизную версию (работает быстрее отладочной):
    `flutter build apk --release`, затем `flutter install --release`.
-3. Один раз пройти сценарий ниже целиком.
+4. Один раз пройти сценарий ниже целиком.
 
 ## За 15 минут до защиты
 1. Закрыть Chrome, Word, WhatsApp: эмулятору нужно около 3 ГБ памяти.
@@ -54,7 +57,7 @@
 > `num` — общий тип для обоих, `toDouble()` приводит к одному. `?? 0` спасает, если цены нет.
 
 **4. Где `try/catch`, что при отсутствии интернета и как работает Retry?**
-Показать `product_service.dart:38–82`, затем `product_list_screen.dart:84` и `524`.
+Показать `product_service.dart:38–82`, затем `product_list_screen.dart:85` и `521`.
 > Без сети возникает `SocketException` (пакет `http` может завернуть его в `ClientException`). Я ловлю оба и бросаю
 > `ApiException` с понятным текстом. Экран показывает `ErrorView`. Кнопка Retry вызывает тот же `_load()`:
 > он ставит состояние `loading` и отправляет запрос заново. Запрос ограничен 10 секундами.
@@ -67,7 +70,7 @@
 ## Могут спросить ещё
 - **Почему и Provider, и BLoC?** Тема, заметки и избранное простые, для них хватает `ChangeNotifier`. Во входе и корзине
   есть правила и много действий, там события и состояния удобнее.
-- **Что такое debounce?** `product_list_screen.dart:221`. Каждый символ сбрасывает таймер, фильтр срабатывает через 300 мс
+- **Что такое debounce?** `product_list_screen.dart:222`. Каждый символ сбрасывает таймер, фильтр срабатывает через 300 мс
   после последнего.
 - **Где хранится токен?** `session_storage.dart`: Android KeyStore / iOS Keychain. Пароль не сохраняется нигде.
   Сервера авторизации нет, поэтому токен создаётся в приложении. Говорить об этом честно.
@@ -84,7 +87,7 @@
 |---|---|
 | Архитектура, 15 | папки `models blocs providers services screens widgets`; README; 24+ коммита |
 | UI/UX, 20 | 10 экранов; `Hero`, `PageView` (`image_carousel.dart`), `RefreshIndicator`; общая тема `theme/app_theme.dart`; плавающая панель корзины `cart_bar.dart`; свайпы с подписями |
-| Состояние, 20 | `CartBloc`, `AuthCubit`, 5 провайдеров; бейдж `product_list_screen.dart:506`; счётчик на кнопке «+» (`CartState.countOf`) |
+| Состояние, 20 | `CartBloc`, `AuthCubit`, 5 провайдеров; бейдж `product_list_screen.dart:497`; счётчик на кнопке «+» (`CartState.countOf`) |
 | Сеть, 20 | `product_service.dart`, `product.dart`, `error_view.dart` |
 | Хранение, 15 | `main.dart`, `settings_provider.dart`, `cart_bloc.dart` (`onChange`) |
 | Бонус, 10 | `session_storage.dart` (+3), `deep_link_*.dart` (+3), поиск (+2), иконка и splash (+2) |

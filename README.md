@@ -21,10 +21,10 @@ Final project, Mobile Development (RMPFlutter 3301), Narxoz University.
 - **Menu from the network**: spinner, list, error screen with **Retry Connection**; pull-to-refresh.
 - **Search** by name, category or tag (300 ms debounce), category filter, sorting, favorites, list or grid.
 - **Menu cards** with a round **+** that shows how many are in the cart; a floating **View cart** bar with the count and total.
-- **Swipes** (each strip shows an icon and a word): right = favorite, left = quick add to cart; in Favorites, left = remove from favorites with UNDO.
+- **Swipes** (each strip shows an icon and a word), the same in the menu and in Favorites: right = favorite (in Favorites it takes the item off the list, with UNDO), left = quick add to cart.
 - **Product screen**: Hero animation, photo carousel, size, quantity, share link.
 - **Cart**: pickup info, a compact stepper (at 1 the minus becomes a trash can), quantity 1 to 99 per line, swipe to delete with UNDO, **Clear All** (asks first, then UNDO), price summary, checkout. The badge in the menu updates at once.
-- **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart.
+- **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart; delete one order (swipe or trash button) or all of them, with UNDO.
 - **Profile**: name, settings in one rounded group (dark mode, photo journal, order history), notes.
 - **One Clear All everywhere** (cart, notes, photo journal, order history): the same red pill next to the section title, the question **Cancel / Clear**, then UNDO.
 - **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view; delete an entry with the trash button (in the list or on the full-screen photo) or a swipe, with UNDO. In a browser the camera starts with the main back camera; the switch button goes front / back in one tap; **0.5× / 1× / 2×** buttons and pinch zoom work like a phone camera (0.5× opens the ultra wide lens when the browser lists it; if the browser cannot zoom, the preview is enlarged and the photo is cropped to match). Photo files of deleted entries and discarded drafts are removed from the phone.
