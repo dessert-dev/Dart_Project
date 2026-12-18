@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Red background with a trash icon, revealed while an item is swiped
-/// right-to-left (the item is only hidden from the menu, with UNDO).
+import 'swipe_action_background.dart';
+
+/// Red "Delete" strip, revealed while a row is swiped right-to-left.
+/// Used where swiping really deletes something (cart line, journal entry),
+/// always with UNDO.
 class SwipeDeleteBackground extends StatelessWidget {
   final BorderRadius? borderRadius;
 
@@ -10,12 +13,13 @@ class SwipeDeleteBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      alignment: Alignment.centerRight,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration:
-          BoxDecoration(color: scheme.error, borderRadius: borderRadius),
-      child: Icon(Icons.delete, color: scheme.onError),
+    return SwipeActionBackground(
+      icon: Icons.delete_outline,
+      label: 'Delete',
+      color: scheme.error,
+      foreground: scheme.onError,
+      startToEnd: false,
+      borderRadius: borderRadius,
     );
   }
 }

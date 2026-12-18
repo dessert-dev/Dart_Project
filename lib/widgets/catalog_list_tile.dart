@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../models/drink.dart';
+import '../theme/app_theme.dart';
+import 'add_to_cart_button.dart';
 import 'drink_banner.dart';
-import 'mini_icon_button.dart';
 
-/// One row of the List Feed: avatar, title, category tag, rating and price.
-/// All parts shrink or ellipsize, so it never overflows (even at 320 px
-/// width with 150% text).
+/// One row of the List Feed, laid out like the menus of Dodo / Drinkit:
+/// a big rounded photo, the name, a short description, then the price and
+/// the round "+" button. Everything shrinks or ellipsizes, so it never
+/// overflows (checked by tests at 320 px width with 150% text).
 class CatalogListTile extends StatelessWidget {
   final Drink drink;
   final bool isFavorite;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
-  final bool inCart;
+
+  /// How many of this product are in the cart (0 = not in the cart).
+  final int cartCount;
   final VoidCallback onToggleCart;
   final String? heroTag; // LAB 10: Hero transition to the detail screen
 
@@ -22,134 +26,126 @@ class CatalogListTile extends StatelessWidget {
     required this.isFavorite,
     required this.onTap,
     required this.onFavorite,
-    required this.inCart,
+    required this.cartCount,
     required this.onToggleCart,
     this.heroTag,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Material(
-      color: Theme.of(context)
-          .colorScheme
-          .surfaceContainerLowest, // opaque, so the swipe backgrounds stay hidden
+      // Opaque, so the swipe backgrounds stay hidden until the row moves.
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipOval(
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
                 child: SizedBox(
-                  width: 56,
-                  height: 56,
+                  width: 92,
+                  height: 92,
                   child: DrinkBanner(
                     drink: drink,
-                    iconSize: 26,
+                    iconSize: 32,
                     heroTag: heroTag,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      drink.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              drink.category,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
+                        Expanded(
+                          child: Text(
+                            drink.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
+                        _HeartButton(
+                          isFavorite: isFavorite,
+                          onPressed: onFavorite,
+                        ),
+                      ],
+                    ),
+                    if (drink.badge != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          drink.badge!.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 0.8,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.tertiary,
+                          ),
+                        ),
+                      ),
+                    Text(
+                      drink.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        // Price + rating take the free width, so the "+"
+                        // always sits at the right edge.
+                        Expanded(
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    drink.hasSizes
+                                        ? 'from ${formatPrice(drink.price)}'
+                                        : formatPrice(drink.price),
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               const Icon(
                                 Icons.star_rounded,
                                 size: 16,
-                                color: Color(0xFFE0A100),
+                                color: AppTheme.star,
                               ),
                               Text(
                                 ' ${drink.rating}',
-                                style: const TextStyle(fontSize: 13),
+                                style: textTheme.bodySmall,
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 88),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        formatPrice(drink.price),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        MiniIconButton(
-                          tooltip: isFavorite
-                              ? 'Remove from favorites'
-                              : 'Add to favorites',
-                          icon: isFavorite
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          color: isFavorite ? Colors.red : null,
-                          onPressed: onFavorite,
-                        ),
-                        const SizedBox(width: 6),
-                        MiniIconButton(
-                          tooltip: inCart ? 'Remove from cart' : 'Add to cart',
-                          icon: inCart
-                              ? Icons.remove_shopping_cart
-                              : Icons.add_shopping_cart,
-                          color: inCart ? Colors.green.shade700 : null,
+                        const SizedBox(width: 8),
+                        AddToCartButton(
+                          count: cartCount,
                           onPressed: onToggleCart,
                         ),
                       ],
@@ -158,6 +154,41 @@ class CatalogListTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small heart next to the name (no circle: the row is not on a photo).
+class _HeartButton extends StatelessWidget {
+  final bool isFavorite;
+  final VoidCallback onPressed;
+
+  const _HeartButton({required this.isFavorite, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: isFavorite ? 'Remove from favorites' : 'Add to favorites',
+      child: InkResponse(
+        onTap: onPressed,
+        radius: 20,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6, bottom: 4),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (child, a) =>
+                ScaleTransition(scale: a, child: child),
+            child: Icon(
+              isFavorite ? Icons.favorite : Icons.favorite_border,
+              key: ValueKey(isFavorite),
+              size: 22,
+              color: isFavorite
+                  ? const Color(0xFFE91E63)
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),

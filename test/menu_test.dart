@@ -17,6 +17,7 @@ import 'package:coffee_house/providers/favorites_provider.dart';
 import 'package:coffee_house/providers/orders_provider.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 import 'package:coffee_house/services/product_service.dart';
+import 'package:coffee_house/widgets/catalog_list_tile.dart';
 
 import 'test_helpers.dart';
 
@@ -305,14 +306,63 @@ void main() {
       expect(cheesecake < latte, isTrue);
     });
 
-    testWidgets('All view: swipe left does NOT remove an item', (tester) async {
+    testWidgets('All view: swipe left adds to cart and keeps the item', (
+      tester,
+    ) async {
       await _openMenu(tester);
 
+      // Cheesecake has no sizes: added right away, the row springs back.
       await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
       await tester.pumpAndSettle();
       expect(find.text('Test Cheesecake'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
       expect(find.text('3 of 3 items'), findsOneWidget);
+      expect(_cart(tester).count, 1);
+      expect(find.text('Test Cheesecake added to cart'), findsOneWidget);
+
+      // A second swipe adds one more (it never removes, unlike the button).
+      await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(_cart(tester).count, 2);
+      expect(_cart(tester).items.length, 1);
+    });
+
+    testWidgets('All view: swipe left on a drink with sizes opens the sheet', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+
+      await tester.drag(find.text('Test Latte'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('confirmSize')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirmSize')));
+      await tester.pumpAndSettle();
+      expect(_cart(tester).count, 1);
+      expect(find.text('Test Latte'), findsOneWidget);
+    });
+
+    testWidgets('floating cart bar shows the count and opens the cart', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      expect(find.text('View cart'), findsNothing);
+
+      // Cheesecake has no sizes: one tap on its "+" adds it.
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Test Cheesecake'),
+            matching: find.byType(CatalogListTile),
+          ),
+          matching: find.byTooltip('Add to cart'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('View cart'), findsOneWidget);
+
+      await tester.tap(find.text('View cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your cart'), findsOneWidget);
+      expect(find.text('Total (1)'), findsOneWidget);
     });
 
     testWidgets('swipe right marks a favorite and keeps the item', (

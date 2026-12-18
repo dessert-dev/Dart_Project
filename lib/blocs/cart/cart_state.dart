@@ -29,6 +29,12 @@ class CartState extends Equatable {
   /// Is at least one line of this drink (`product_<id>`) in the cart?
   bool contains(String drinkId) => items.any((i) => i.drink.id == drinkId);
 
+  /// How many of this drink are in the cart, all sizes together (0 = none).
+  /// Shown on the "+" button of the menu card.
+  int countOf(String drinkId) => items
+      .where((i) => i.drink.id == drinkId)
+      .fold(0, (sum, i) => sum + i.quantity);
+
   @override
   List<Object?> get props => [items];
 }

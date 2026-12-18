@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// Search field, category chips and the "N of M items" line.
+///
+/// Styled like the menu header of modern coffee apps: a soft pill-shaped
+/// search field and one row of pill chips (the selected one is filled).
 class CatalogHeader extends StatelessWidget {
   final TextEditingController controller;
   final String category;
@@ -31,8 +34,9 @@ class CatalogHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,6 +47,7 @@ class CatalogHeader extends StatelessWidget {
             builder: (context, value, _) => TextField(
               controller: controller,
               onChanged: onQueryChanged,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: hint,
                 prefixIcon: const Icon(Icons.search),
@@ -53,22 +58,38 @@ class CatalogHeader extends StatelessWidget {
                         icon: const Icon(Icons.close),
                         onPressed: onClearQuery,
                       ),
-                filled: true,
-                fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+                fillColor: scheme.surfaceContainerHigh,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(28),
                   borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
             child: Row(
               children: [
                 FilterChip(
-                  avatar: const Icon(Icons.favorite, size: 18),
+                  avatar: Icon(
+                    onlyFavorites ? Icons.favorite : Icons.favorite_border,
+                    size: 18,
+                    color: onlyFavorites
+                        ? scheme.onPrimary
+                        : const Color(0xFFE91E63),
+                  ),
+                  showCheckmark: false,
                   label: const Text('Favorites'),
                   selected: onlyFavorites,
                   onSelected: onFavorites,
@@ -78,6 +99,7 @@ class CatalogHeader extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 8),
                     child: ChoiceChip(
                       label: Text(c),
+                      showCheckmark: false,
                       selected: category == c,
                       onSelected: (_) => onCategory(c),
                     ),
@@ -85,18 +107,14 @@ class CatalogHeader extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$shown of $total items',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+          const SizedBox(height: 10),
+          Text(
+            '$shown of $total items',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-            ],
           ),
         ],
       ),

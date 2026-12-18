@@ -12,6 +12,7 @@ import '../models/sort_mode.dart';
 import '../providers/favorites_provider.dart';
 import '../services/product_service.dart';
 import '../utils/snackbar.dart';
+import '../widgets/cart_bar.dart';
 import '../widgets/catalog_grid_card.dart';
 import '../widgets/catalog_header.dart';
 import '../widgets/catalog_list_tile.dart';
@@ -19,7 +20,6 @@ import '../widgets/empty_favorites.dart';
 import '../widgets/error_view.dart';
 import '../widgets/no_results.dart';
 import '../widgets/size_picker_sheet.dart';
-import '../widgets/swipe_delete_background.dart';
 import '../widgets/swipe_favorite_background.dart';
 import 'cart_screen.dart';
 import 'product_detail_screen.dart';
@@ -152,8 +152,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   // ---------- helpers ----------
 
-  /// "Add to Cart" toggle: in the cart -> remove every size, with UNDO;
-  /// products with sizes -> S / M / L sheet first; others -> add right away.
+  /// "Good morning" ... like the home screen of the Starbucks app.
+  static String _greeting(DateTime now) => switch (now.hour) {
+        >= 5 && < 12 => 'Good morning',
+        >= 12 && < 18 => 'Good afternoon',
+        _ => 'Good evening',
+      };
+
+  /// "Add to Cart" toggle of the card button: in the cart -> remove every
+  /// size, with UNDO; otherwise -> [_addToCart].
   Future<void> _toggleCart(Product product) async {
     final bloc = context.read<CartBloc>();
     final drink = product.toDrink();
@@ -170,7 +177,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
       );
       return;
     }
+    await _addToCart(product);
+  }
 
+  /// Adds one more: products with sizes -> S / M / L sheet first; others ->
+  /// right away. Never removes (used by the swipe, where a toggle would be
+  /// a surprise).
+  Future<void> _addToCart(Product product) async {
+    final bloc = context.read<CartBloc>();
+    final drink = product.toDrink();
     var size = DrinkSize.small;
     if (drink.hasSizes) {
       final picked = await showSizePicker(context, drink);
@@ -258,8 +273,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   // ---------- list / grid ----------
 
-  /// All menu: swipe right toggles the favorite (the item springs back).
-  /// Favorites view: swipe left removes it from favorites (with UNDO).
+  /// Swipe actions, like in mail apps (each strip shows an icon + a word):
+  /// * whole menu: right = favorite on / off, left = quick add to cart;
+  ///   the row always springs back, the menu itself is never changed.
+  /// * Favorites view: left = remove from favorites (with UNDO). A broken
+  ///   heart, not a trash can: the product stays on the menu.
   Widget _dismissible(
     Product item,
     Widget child,
@@ -270,20 +288,31 @@ class _ProductListScreenState extends State<ProductListScreen> {
       return Dismissible(
         key: ValueKey(item.id), // stable unique key, NOT the list index
         direction: DismissDirection.endToStart,
-        background: SwipeDeleteBackground(borderRadius: radius),
+        background: SwipeUnfavoriteBackground(borderRadius: radius),
         onDismissed: (_) => _removeFavorite(item, favorites),
         child: child,
       );
     }
     return Dismissible(
       key: ValueKey(item.id),
-      direction: DismissDirection.startToEnd,
+      direction: DismissDirection.horizontal,
       background: SwipeFavoriteBackground(
         isFavorite: favorites.isFavorite(item.id),
         borderRadius: radius,
       ),
+      secondaryBackground: SwipeAddToCartBackground(borderRadius: radius),
+      // Half the width is too far for a quick action.
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.3,
+        DismissDirection.endToStart: 0.3,
+      },
       confirmDismiss: (direction) async {
-        favorites.toggle(item.id);
+        if (direction == DismissDirection.startToEnd) {
+          favorites.toggle(item.id);
+        } else {
+          // Not awaited: the row springs back while the size sheet opens.
+          _addToCart(item);
+        }
         return false; // spring back, nothing is removed
       },
       child: child,
@@ -301,10 +330,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
   ) {
     return ListView.separated(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 88),
+      // Room for the floating "View cart" bar under the last row.
+      padding: const EdgeInsets.only(bottom: 96),
       itemCount: items.length,
       separatorBuilder: (context, index) =>
-          const Divider(height: 1, thickness: 1),
+          const Divider(height: 1, indent: 122),
       itemBuilder: (context, index) {
         final item = items[index];
         final drink = item.toDrink();
@@ -316,7 +346,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             isFavorite: favorites.isFavorite(item.id),
             onTap: () => _openDetail(item),
             onFavorite: () => _onHeart(item, favorites),
-            inCart: cart.contains(drink.id),
+            cartCount: cart.countOf(drink.id),
             onToggleCart: () => _toggleCart(item),
           ),
           favorites,
@@ -332,12 +362,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
   ) {
     return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.72,
+        childAspectRatio: 0.66,
       ),
       itemCount: items.length,
       itemBuilder: (context, index) {
@@ -351,11 +381,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
             isFavorite: favorites.isFavorite(item.id),
             onTap: () => _openDetail(item),
             onFavorite: () => _onHeart(item, favorites),
-            inCart: cart.contains(drink.id),
+            cartCount: cart.countOf(drink.id),
             onToggleCart: () => _toggleCart(item),
           ),
           favorites,
-          radius: BorderRadius.circular(16),
+          radius: BorderRadius.circular(20),
         );
       },
     );
@@ -409,10 +439,31 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final showTools = _state == LoadState.success;
 
     return Scaffold(
+      // The list scrolls under the floating cart bar.
+      extendBody: true,
+      bottomNavigationBar: showTools ? CartBar(onTap: _openCart) : null,
       appBar: AppBar(
-        title: const Text(
-          'Bean & Brew',
-          style: TextStyle(fontWeight: FontWeight.w800),
+        toolbarHeight: 64,
+        // scaleDown: on a 320 px phone with big text the title shrinks
+        // instead of overflowing next to the four action buttons.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _greeting(DateTime.now()),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              const Text(
+                'Bean & Brew',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              ),
+            ],
+          ),
         ),
         actions: [
           if (showTools) ...[
