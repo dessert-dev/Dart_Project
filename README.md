@@ -19,11 +19,12 @@ Final project, Mobile Development (RMPFlutter 3301), Narxoz University.
 
 - **Login** with loading and error states. Demo account: `student@narxoz.kz` / `123456`.
 - **Menu from the network**: spinner, list, error screen with **Retry Connection**; pull-to-refresh.
-- **Search** (300 ms debounce), category filter, sorting, favorites, list or grid.
+- **Search** by name, category or tag (300 ms debounce), category filter, sorting, favorites, list or grid.
 - **Product screen**: Hero animation, photo carousel, size, quantity, share link.
-- **Cart**: quantity, swipe to delete with UNDO, Clear All, checkout. The badge in the menu updates at once.
-- **Profile**: name, dark mode, notes.
-- **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view.
+- **Cart**: quantity (1 to 99 per line), swipe to delete with UNDO, Clear All, checkout. The badge in the menu updates at once.
+- **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart.
+- **Profile**: name, dark mode, notes, order history.
+- **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view. Photo files of deleted entries and discarded drafts are removed from the phone.
 - **Deep links**: `narxoz://store/product/3` opens the product.
 
 ## Run
@@ -69,14 +70,15 @@ or the disk directly; the menu and deep-link screens load their data through `Pr
 ```
 lib/
   main.dart     loads saved settings before runApp(), registers blocs and providers
-  models/       Product (fromJson), Drink, CartItem, NoteItem, JournalEntry
+  models/       Product (fromJson), Drink, CartItem, Order, NoteItem, JournalEntry
   blocs/        auth/ (AuthCubit), cart/ (CartBloc, events, state)
-  providers/    settings, notes, favorites, journal
+  providers/    settings, notes, favorites, journal, orders (history)
   services/     product_service (HTTP), session_storage (secure token), deep_link_service,
                 photo_service, location_service, local_storage (keys)
   screens/      login, product_list (menu), product_detail, product_link, cart, profile,
-                journal, photo_viewer, web_camera
+                order_history, journal, photo_viewer, web_camera
   widgets/      cards, list tiles, carousel, error view, deep_link_handler, ...
+  utils/        showSnack (one SnackBar style for the app), formatDateTime
 api/menu.json   the menu served to the app
 test/           unit and widget tests
 ```
@@ -85,7 +87,7 @@ test/           unit and widget tests
 
 | Data | Where |
 |---|---|
-| Theme, name, notes, cart, favorites, journal | `shared_preferences`, lists as JSON |
+| Theme, name, notes, cart, favorites, journal, order history | `shared_preferences`, lists as JSON |
 | Session token and e-mail | `flutter_secure_storage` (encrypted) |
 | Password | never saved |
 | Menu | not saved: without internet the app shows the error screen with Retry |
