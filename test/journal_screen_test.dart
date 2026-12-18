@@ -137,6 +137,25 @@ JournalEntry _entry(String id, String caption) => JournalEntry(
       createdAt: DateTime(2026, 12, 12, 14, 5),
     );
 
+Future<void> _pumpJournal(
+  WidgetTester tester,
+  JournalProvider journal,
+  FakePhotos photos,
+) async {
+  await tester.pumpWidget(
+    ChangeNotifierProvider.value(
+      value: journal,
+      child: MaterialApp(
+        home: JournalScreen(
+          locationService: FakeLocation(),
+          photoService: photos,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('initially: placeholder, no location, save disabled, empty feed',
       (tester) async {
@@ -498,6 +517,93 @@ void main() {
     await tester.pump(const Duration(seconds: 10)); // SnackBar closes
     await tester.pumpAndSettle();
     expect(photos.deleted, ['/fake/2.jpg']);
+  });
+
+  testWidgets('trash button deletes an entry, UNDO brings it back',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final journal = JournalProvider(prefs)..add(_entry('1', 'Latte art'));
+    await _pumpJournal(tester, journal, FakePhotos());
+
+    await tester.tap(find.byKey(const ValueKey('deleteEntry_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Latte art'), findsNothing);
+    expect(find.text('Entry deleted'), findsOneWidget);
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Latte art'), findsOneWidget);
+  });
+
+  testWidgets('trash button on the full-screen photo deletes the entry',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final journal = JournalProvider(prefs)
+      ..add(_entry('1', 'Keep me'))
+      ..add(_entry('2', 'Latte art'));
+    await _pumpJournal(tester, journal, FakePhotos());
+
+    await tester.tap(find.byKey(const ValueKey('openEntry_2')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoViewerScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('deletePhoto')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoViewerScreen), findsNothing);
+    expect(find.text('Latte art'), findsNothing);
+    expect(find.text('Keep me'), findsOneWidget);
+    expect(find.text('Entry deleted'), findsOneWidget);
+    expect(journal.entries.map((e) => e.id), ['1']);
+  });
+
+  testWidgets('Clear All asks first; Cancel keeps, Clear + UNDO, then files go',
+      (tester) async {
+    await _bigView(tester);
+    final prefs = await mockPrefs();
+    final photos = FakePhotos();
+    final journal = JournalProvider(prefs);
+    await _pumpJournal(tester, journal, photos);
+    expect(find.text('Clear All'), findsNothing); // nothing to clear
+
+    journal
+      ..add(_entry('1', 'First'))
+      ..add(_entry('2', 'Second'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Clear All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear the photo journal?'), findsOneWidget);
+    expect(
+      find.text('All 2 entries and their photos will be deleted.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(journal.entries, hasLength(2));
+
+    await tester.tap(find.text('Clear All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmClearJournal')));
+    await tester.pumpAndSettle();
+    expect(find.text('No entries yet'), findsOneWidget);
+    expect(find.text('Photo journal cleared'), findsOneWidget);
+    expect(prefs.getString('journal_entries'), '[]');
+    expect(photos.deleted, isEmpty, reason: 'UNDO is still on screen');
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(journal.entries.map((e) => e.caption), ['Second', 'First']);
+    expect(photos.deleted, isEmpty);
+
+    await tester.tap(find.text('Clear All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirmClearJournal')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10)); // SnackBar closes
+    await tester.pumpAndSettle();
+    expect(photos.deleted, unorderedEquals(['/fake/1.jpg', '/fake/2.jpg']));
   });
 
   testWidgets('Profile tile opens the Photo Journal', (tester) async {

@@ -74,6 +74,30 @@ class JournalProvider extends ChangeNotifier {
     return removed;
   }
 
+  /// Removes every entry and saves. Returns the old list for UNDO.
+  List<JournalEntry> clear() {
+    final old = _entries;
+    if (old.isEmpty) return const [];
+    _entries = [];
+    notifyListeners();
+    _save();
+    return old;
+  }
+
+  /// UNDO for [clear]: the old entries come back after any entry saved in
+  /// the meantime (newest first stays true), without duplicates.
+  void restoreAll(List<JournalEntry> old) {
+    final ids = {for (final e in _entries) e.id};
+    final missing = [
+      for (final e in old)
+        if (!ids.contains(e.id)) e,
+    ];
+    if (missing.isEmpty) return;
+    _entries = [..._entries, ...missing];
+    notifyListeners();
+    _save();
+  }
+
   /// UNDO for [remove]: puts the entry back at its old index.
   void restore(JournalEntry entry, int index) {
     if (_entries.any((e) => e.id == entry.id)) return;

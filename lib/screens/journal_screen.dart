@@ -9,6 +9,7 @@ import '../services/location_service.dart';
 import '../services/photo_service.dart';
 import '../utils/date_format.dart';
 import '../utils/snackbar.dart';
+import '../widgets/clear_all.dart';
 import '../widgets/journal_photo.dart';
 import '../widgets/swipe_delete_background.dart';
 import 'photo_viewer_screen.dart';
@@ -233,17 +234,49 @@ class _JournalScreenState extends State<JournalScreen> {
     });
   }
 
+  /// Asks first (Cancel / Clear); UNDO brings the entries back. The photo
+  /// files are deleted only when UNDO is no longer possible.
+  Future<void> _clearAll() async {
+    final journal = context.read<JournalProvider>();
+    final count = journal.entries.length;
+    final ok = await confirmClearAll(
+      context,
+      title: 'Clear the photo journal?',
+      message: count == 1
+          ? 'Your entry and its photo will be deleted.'
+          : 'All $count entries and their photos will be deleted.',
+      icon: Icons.photo_library_outlined,
+      confirmKey: const ValueKey('confirmClearJournal'),
+    );
+    if (!ok || !mounted) return;
+    final old = journal.clear();
+    final photos = widget.photoService; // the screen may be gone later
+    showSnack(
+      context,
+      'Photo journal cleared',
+      actionLabel: 'UNDO',
+      onAction: () => journal.restoreAll(old),
+    ).closed.then((_) {
+      final back = {for (final e in journal.entries) e.id};
+      for (final e in old) {
+        if (!back.contains(e.id)) photos.delete(e.imagePath);
+      }
+    });
+  }
+
   // ------------------------------------------------------------------- build
 
   static String _coords(JournalEntry e) => PhotoViewerScreen.coordsText(e);
 
-  void _openPhoto(JournalEntry entry) {
-    Navigator.push(
+  /// Full screen; its trash button closes it with true = delete the entry.
+  Future<void> _openPhoto(JournalEntry entry) async {
+    final delete = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<void>(
+      MaterialPageRoute<bool>(
         builder: (_) => PhotoViewerScreen(entry: entry),
       ),
     );
+    if (delete == true && mounted) _delete(entry);
   }
 
   @override
@@ -411,14 +444,11 @@ class _JournalScreenState extends State<JournalScreen> {
                 ),
                 const Divider(height: 32),
 
-                // ----- diary feed -----
-                Text(
+                // ----- diary feed: "Diary ...... [Clear All]" -----
+                SectionHeader(
                   'Diary',
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  onClearAll: entries.isEmpty ? null : _clearAll,
                 ),
-                const SizedBox(height: 8),
                 if (entries.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
@@ -491,14 +521,32 @@ class _JournalScreenState extends State<JournalScreen> {
                                     ],
                                   ),
                                 ),
-                                Icon(Icons.open_in_full,
-                                    size: 18, color: scheme.onSurfaceVariant),
+                                IconButton(
+                                  key: ValueKey('deleteEntry_${entry.id}'),
+                                  tooltip: 'Delete entry',
+                                  onPressed: () => _delete(entry),
+                                  icon: Icon(
+                                    Icons.delete_outline,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ),
                       ),
                     ),
+                if (entries.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tap a photo to open it. Swipe left or tap the trash '
+                    'can to delete it.',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -56,6 +56,24 @@ void main() {
       expect(journal.entries.length, 3);
     });
 
+    test('clear (saved) and restoreAll: newer entries stay on top', () async {
+      final prefs = await mockPrefs();
+      final journal = JournalProvider(prefs);
+      expect(journal.clear(), isEmpty);
+      journal
+        ..add(entry('1'))
+        ..add(entry('2'));
+      final old = journal.clear();
+      expect(journal.entries, isEmpty);
+      expect(JournalProvider(prefs).entries, isEmpty);
+
+      journal.add(entry('3'));
+      journal.restoreAll(old);
+      journal.restoreAll(old); // no duplicates
+      expect(journal.entries.map((e) => e.id), ['3', '2', '1']);
+      expect(JournalProvider(prefs).entries.map((e) => e.id), ['3', '2', '1']);
+    });
+
     test('persists and survives a restart', () async {
       final prefs = await mockPrefs();
       final journal = JournalProvider(prefs);

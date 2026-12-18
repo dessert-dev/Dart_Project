@@ -7,6 +7,9 @@ import '../widgets/journal_photo.dart';
 /// Full-screen view of a saved journal photo: pinch / scroll to zoom
 /// (InteractiveViewer), double tap resets, Hero animation from the thumbnail.
 /// Caption, coordinates and time are shown at the bottom.
+///
+/// The trash button closes the screen with `true`: the journal then deletes
+/// the entry and offers UNDO (the same path as the trash button in the list).
 class PhotoViewerScreen extends StatefulWidget {
   final JournalEntry entry;
 
@@ -52,6 +55,15 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
           fontWeight: FontWeight.w700,
         ),
         title: Text(entry.caption, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            key: const ValueKey('deletePhoto'),
+            tooltip: 'Delete entry',
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.delete_outline),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Stack(
         children: [
