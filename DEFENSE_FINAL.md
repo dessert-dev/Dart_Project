@@ -38,13 +38,13 @@
 ## Пять вопросов из билета
 
 **1. Где `notifyListeners()` / `emit` и почему нельзя менять старый список?**
-Показать `notes_provider.dart:69–70` и `cart_bloc.dart`, метод `_onAdd` (`emit` на строке 62).
+Показать `notes_provider.dart:65–66` и `cart_bloc.dart`, метод `_onAdd` (`emit` на строке 74).
 > Я создаю новый список: `_notes = [note, ..._notes]`, потом вызываю `notifyListeners()`. Если добавить элемент
 > в старый список, ссылка останется той же. Сравнение старого и нового состояния покажет «ничего не изменилось».
 > В BLoC `emit` равного состояния просто игнорируется, и экран не обновится.
 
 **2. Почему в `onPressed` `context.read`, а в `build` `context.watch`?**
-Показать `product_detail_screen.dart`: `watch` на строке 56, `read` на строке 89.
+Показать `product_detail_screen.dart`: `watch` на строке 54, `read` на строке 87.
 > `watch` подписывает экран: данные изменились, и `build` вызывается снова. В нажатии подписка не нужна, там
 > надо один раз вызвать метод, поэтому `read`. `watch` внутри `onPressed` вызовет ошибку Provider.
 
@@ -54,20 +54,20 @@
 > `num` — общий тип для обоих, `toDouble()` приводит к одному. `?? 0` спасает, если цены нет.
 
 **4. Где `try/catch`, что при отсутствии интернета и как работает Retry?**
-Показать `product_service.dart:40–78`, затем `product_list_screen.dart:83` и `478`.
+Показать `product_service.dart:38–82`, затем `product_list_screen.dart:84` и `524`.
 > Без сети возникает `SocketException` (пакет `http` может завернуть его в `ClientException`). Я ловлю оба и бросаю
 > `ApiException` с понятным текстом. Экран показывает `ErrorView`. Кнопка Retry вызывает тот же `_load()`:
 > он ставит состояние `loading` и отправляет запрос заново. Запрос ограничен 10 секундами.
 
 **5. Как тема и кеш загружаются до запуска?**
-Показать `main.dart:21–39` и `settings_provider.dart:15`.
+Показать `main.dart:23–42` и `settings_provider.dart:15`.
 > `ensureInitialized()` нужен, чтобы плагины работали до `runApp`. Потом `await SharedPreferences.getInstance()` и чтение
 > сессии. Только после этого `runApp`, поэтому первый кадр уже в нужной теме, без белой вспышки.
 
 ## Могут спросить ещё
 - **Почему и Provider, и BLoC?** Тема, заметки и избранное простые, для них хватает `ChangeNotifier`. Во входе и корзине
   есть правила и много действий, там события и состояния удобнее.
-- **Что такое debounce?** `product_list_screen.dart:218`. Каждый символ сбрасывает таймер, фильтр срабатывает через 300 мс
+- **Что такое debounce?** `product_list_screen.dart:221`. Каждый символ сбрасывает таймер, фильтр срабатывает через 300 мс
   после последнего.
 - **Где хранится токен?** `session_storage.dart`: Android KeyStore / iOS Keychain. Пароль не сохраняется нигде.
   Сервера авторизации нет, поэтому токен создаётся в приложении. Говорить об этом честно.
@@ -83,8 +83,8 @@
 | Критерий | Где |
 |---|---|
 | Архитектура, 15 | папки `models blocs providers services screens widgets`; README; 24+ коммита |
-| UI/UX, 20 | 9 экранов; `Hero`, `PageView` (`image_carousel.dart`), `RefreshIndicator` |
-| Состояние, 20 | `CartBloc`, `AuthCubit`, 4 провайдера; бейдж `product_list_screen.dart:458` |
+| UI/UX, 20 | 10 экранов; `Hero`, `PageView` (`image_carousel.dart`), `RefreshIndicator`; общая тема `theme/app_theme.dart`; плавающая панель корзины `cart_bar.dart`; свайпы с подписями |
+| Состояние, 20 | `CartBloc`, `AuthCubit`, 5 провайдеров; бейдж `product_list_screen.dart:506`; счётчик на кнопке «+» (`CartState.countOf`) |
 | Сеть, 20 | `product_service.dart`, `product.dart`, `error_view.dart` |
 | Хранение, 15 | `main.dart`, `settings_provider.dart`, `cart_bloc.dart` (`onChange`) |
 | Бонус, 10 | `session_storage.dart` (+3), `deep_link_*.dart` (+3), поиск (+2), иконка и splash (+2) |

@@ -20,11 +20,13 @@ Final project, Mobile Development (RMPFlutter 3301), Narxoz University.
 - **Login** with loading and error states. Demo account: `student@narxoz.kz` / `123456`.
 - **Menu from the network**: spinner, list, error screen with **Retry Connection**; pull-to-refresh.
 - **Search** by name, category or tag (300 ms debounce), category filter, sorting, favorites, list or grid.
+- **Menu cards** with a round **+** that shows how many are in the cart; a floating **View cart** bar with the count and total.
+- **Swipes** (each strip shows an icon and a word): right = favorite, left = quick add to cart; in Favorites, left = remove from favorites with UNDO.
 - **Product screen**: Hero animation, photo carousel, size, quantity, share link.
-- **Cart**: quantity (1 to 99 per line), swipe to delete with UNDO, Clear All, checkout. The badge in the menu updates at once.
+- **Cart**: pickup info, a compact stepper (at 1 the minus becomes a trash can), quantity 1 to 99 per line, swipe to delete with UNDO, Clear All, price summary, checkout. The badge in the menu updates at once.
 - **Order history**: every checkout is saved; **Order again** puts the same drinks back into the cart.
 - **Profile**: name, dark mode, notes, order history.
-- **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view. Photo files of deleted entries and discarded drafts are removed from the phone.
+- **Photo journal**: camera or gallery, GPS coordinates, caption, full-screen view. In a browser the camera starts with the back camera and has a switch button. Photo files of deleted entries and discarded drafts are removed from the phone.
 - **Deep links**: `narxoz://store/product/3` opens the product.
 
 ## Run
