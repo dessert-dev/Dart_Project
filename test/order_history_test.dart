@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:coffee_house/blocs/cart/cart_bloc.dart';
+import 'package:coffee_house/providers/orders_provider.dart';
 import 'package:coffee_house/screens/order_history_screen.dart';
 
 import 'test_helpers.dart';
@@ -55,7 +56,7 @@ void main() {
     await _openHistory(tester);
     expect(find.byType(OrderHistoryScreen), findsOneWidget);
     expect(find.textContaining('No orders yet'), findsOneWidget);
-    expect(find.byTooltip('Clear history'), findsNothing);
+    expect(find.text('Clear All'), findsNothing);
   });
 
   testWidgets('saved order is listed; Order again fills the cart',
@@ -81,24 +82,53 @@ void main() {
     expect(find.text('Order #0123 added to cart'), findsOneWidget);
   });
 
-  testWidgets('Clear history asks first, then empties the list',
+  testWidgets('Clear All asks Cancel / Clear, then UNDO brings it back',
       (tester) async {
     final prefs = await mockPrefs({'order_history': _savedOrder});
     await tester.pumpWidget(testApp(prefs, session: loggedInSession));
     await tester.pumpAndSettle();
     await _openHistory(tester);
+    expect(find.text('1 order'), findsOneWidget); // "1 order .. [Clear All]"
 
-    await tester.tap(find.byTooltip('Clear history'));
+    await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
+    expect(find.text('Clear order history?'), findsOneWidget);
+    expect(
+      find.text('Your past order will be deleted from the history.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Order #0123'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Clear history'));
+    await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirmClearHistory')));
     await tester.pumpAndSettle();
     expect(find.textContaining('No orders yet'), findsOneWidget);
+    expect(find.text('Order history cleared'), findsOneWidget);
     expect(prefs.getString('order_history'), '[]');
+
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order #0123'), findsOneWidget);
+    expect(prefs.getString('order_history'), contains('1765540000000123'));
+  });
+
+  test('OrdersProvider.clear / restoreAll: new orders stay on top', () async {
+    final prefs = await mockPrefs({'order_history': _savedOrder});
+    final orders = OrdersProvider(prefs: prefs);
+    final old = orders.clear();
+    expect(old, hasLength(1));
+    expect(orders.clear(), isEmpty); // already empty
+
+    final newer = orders.place(old.first.items, now: DateTime(2026, 12, 20))!;
+    orders.restoreAll(old);
+    orders.restoreAll(old); // no duplicates
+    expect(orders.orders.map((o) => o.id), [newer.id, old.first.id]);
+    expect(
+      OrdersProvider(prefs: prefs).orders.map((o) => o.id),
+      [newer.id, old.first.id],
+    );
   });
 }

@@ -121,31 +121,31 @@ void main() {
     expect(prefs.getString('notes_list'), contains('second'));
   });
 
-  testWidgets('Clear all notes asks first; Cancel keeps them, UNDO returns',
+  testWidgets('Clear All notes asks first; Cancel keeps them, UNDO returns',
       (tester) async {
     final prefs = await _prefs();
     await _openProfile(tester, prefs);
-    expect(find.text('Clear all'), findsNothing); // nothing to clear
+    expect(find.text('Clear All'), findsNothing); // nothing to clear
 
     await _addNote(tester, 'first');
     await _addNote(tester, 'second');
-    await tester.ensureVisible(find.text('Clear all'));
+    await tester.ensureVisible(find.text('Clear All'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Clear all'));
+    await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete all notes?'), findsOneWidget);
+    expect(find.text('Clear all notes?'), findsOneWidget);
     expect(find.text('All 2 notes will be deleted.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('2 notes · 0 done'), findsOneWidget);
 
-    await tester.tap(find.text('Clear all'));
+    await tester.tap(find.text('Clear All'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirmClearNotes')));
     await tester.pumpAndSettle();
     expect(find.text('No notes yet'), findsOneWidget);
-    expect(find.text('Notes deleted'), findsOneWidget);
+    expect(find.text('Notes cleared'), findsOneWidget);
     expect(prefs.getString('notes_list'), isNot(contains('first')));
 
     await tester.tap(find.text('UNDO'));

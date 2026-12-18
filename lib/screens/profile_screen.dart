@@ -9,7 +9,7 @@ import '../providers/notes_provider.dart';
 import '../providers/orders_provider.dart';
 import '../providers/settings_provider.dart';
 import '../utils/snackbar.dart';
-import '../widgets/confirm_dialog.dart';
+import '../widgets/clear_all.dart';
 import 'journal_screen.dart';
 import 'login_screen.dart';
 import 'order_history_screen.dart';
@@ -85,21 +85,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _clearNotes() async {
     final notes = context.read<NotesProvider>();
     final count = notes.notes.length;
-    final ok = await showConfirmDialog(
+    final ok = await confirmClearAll(
       context,
-      title: 'Delete all notes?',
+      title: 'Clear all notes?',
       message: count == 1
           ? 'Your note will be deleted.'
           : 'All $count notes will be deleted.',
-      confirmLabel: 'Delete',
-      icon: Icons.delete_sweep_outlined,
+      icon: Icons.sticky_note_2_outlined,
       confirmKey: const ValueKey('confirmClearNotes'),
     );
     if (!ok || !mounted) return;
     final old = notes.clear();
     showSnack(
       context,
-      'Notes deleted',
+      'Notes cleared',
       actionLabel: 'UNDO',
       onAction: () => notes.restoreAll(old),
     );
@@ -232,7 +231,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 20),
 
                 // ----- settings: one rounded group, like iOS Settings -----
-                const _SectionLabel('Settings'),
+                const SectionHeader('Settings'),
                 Card(
                   child: Column(
                     children: [
@@ -285,20 +284,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 24),
 
                 // ----- notes -----
-                Row(
-                  children: [
-                    const Expanded(child: _SectionLabel('Notes')),
-                    if (count > 0)
-                      TextButton.icon(
-                        onPressed: _clearNotes,
-                        style: TextButton.styleFrom(
-                          foregroundColor: scheme.error,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: const Text('Clear all'),
-                      ),
-                  ],
+                SectionHeader(
+                  'Notes',
+                  onClearAll: count > 0 ? _clearNotes : null,
                 ),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,26 +371,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static String _initial(String name) {
     final trimmed = name.trim();
     return trimmed.isEmpty ? '?' : trimmed.characters.first.toUpperCase();
-  }
-}
-
-/// Small grey caption above a group ("Settings", "Notes").
-class _SectionLabel extends StatelessWidget {
-  final String text;
-
-  const _SectionLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-      ),
-    );
   }
 }
 

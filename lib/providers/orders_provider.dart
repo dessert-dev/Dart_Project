@@ -69,10 +69,26 @@ class OrdersProvider extends ChangeNotifier {
     return order;
   }
 
-  /// Deletes the whole history.
-  void clear() {
-    if (_orders.isEmpty) return;
+  /// Deletes the whole history and returns it for UNDO.
+  List<Order> clear() {
+    final old = _orders;
+    if (old.isEmpty) return const [];
     _orders = [];
+    notifyListeners();
+    _save();
+    return old;
+  }
+
+  /// UNDO for [clear]: the old orders come back after any order placed in
+  /// the meantime (newest first stays true), without duplicates.
+  void restoreAll(List<Order> old) {
+    final ids = {for (final o in _orders) o.id};
+    final missing = [
+      for (final o in old)
+        if (!ids.contains(o.id)) o,
+    ];
+    if (missing.isEmpty) return;
+    _orders = [..._orders, ...missing].take(maxOrders).toList();
     notifyListeners();
     _save();
   }

@@ -7,7 +7,7 @@ import '../blocs/cart/cart_event.dart';
 import '../models/drink.dart';
 import '../providers/orders_provider.dart';
 import '../utils/snackbar.dart';
-import '../widgets/confirm_dialog.dart';
+import '../widgets/clear_all.dart';
 import '../widgets/drink_banner.dart';
 import '../widgets/quantity_stepper.dart';
 import '../widgets/swipe_delete_background.dart';
@@ -41,13 +41,12 @@ class CartScreen extends StatelessWidget {
   Future<void> _clearAll(BuildContext context) async {
     final bloc = context.read<CartBloc>();
     final count = bloc.state.count;
-    final ok = await showConfirmDialog(
+    final ok = await confirmClearAll(
       context,
       title: 'Clear the cart?',
       message: count == 1
           ? 'The item will be removed from your cart.'
           : 'All $count items will be removed from your cart.',
-      confirmLabel: 'Clear',
       icon: Icons.remove_shopping_cart_outlined,
       confirmKey: const ValueKey('confirmClearCart'),
     );
@@ -123,18 +122,10 @@ class CartScreen extends StatelessWidget {
                       const _PickupCard(),
                       const SizedBox(height: 20),
                       // "3 items ............ [Clear All]"
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SectionTitle(
-                              '${cart.count} '
-                              '${cart.count == 1 ? 'item' : 'items'}',
-                            ),
-                          ),
-                          _ClearAllButton(onPressed: () => _clearAll(context)),
-                        ],
+                      SectionHeader(
+                        countLabel(cart.count, 'item'),
+                        onClearAll: () => _clearAll(context),
                       ),
-                      const SizedBox(height: 8),
                       Card(
                         clipBehavior: Clip.antiAlias,
                         child: Column(
@@ -189,47 +180,6 @@ class CartScreen extends StatelessWidget {
             : null,
         onRemove: () => _removeLine(context, item),
       ),
-    );
-  }
-}
-
-/// Soft red pill: visible, but calmer than a full red button.
-class _ClearAllButton extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const _ClearAllButton({required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return FilledButton.tonalIcon(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: scheme.errorContainer.withValues(alpha: 0.7),
-        foregroundColor: scheme.onErrorContainer,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-      label: const Text('Clear All'),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String text;
-
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: Theme.of(context)
-          .textTheme
-          .titleMedium
-          ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
 }

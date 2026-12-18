@@ -9,7 +9,7 @@ import '../models/order.dart';
 import '../providers/orders_provider.dart';
 import '../utils/date_format.dart';
 import '../utils/snackbar.dart';
-import '../widgets/confirm_dialog.dart';
+import '../widgets/clear_all.dart';
 import 'cart_screen.dart';
 
 /// Every placed order, newest first, with "Order again".
@@ -29,17 +29,27 @@ class OrderHistoryScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmClear(BuildContext context) async {
+  /// Asks first (Cancel / Clear); after Clear there is still UNDO.
+  Future<void> _clearAll(BuildContext context) async {
     final orders = context.read<OrdersProvider>();
-    final ok = await showConfirmDialog(
+    final count = orders.orders.length;
+    final ok = await confirmClearAll(
       context,
       title: 'Clear order history?',
-      message: 'All past orders will be deleted. This cannot be undone.',
-      confirmLabel: 'Clear',
+      message: count == 1
+          ? 'Your past order will be deleted from the history.'
+          : 'All $count past orders will be deleted from the history.',
       icon: Icons.receipt_long_outlined,
       confirmKey: const ValueKey('confirmClearHistory'),
     );
-    if (ok) orders.clear();
+    if (!ok || !context.mounted) return;
+    final old = orders.clear();
+    showSnack(
+      context,
+      'Order history cleared',
+      actionLabel: 'UNDO',
+      onAction: () => orders.restoreAll(old),
+    );
   }
 
   @override
@@ -47,18 +57,7 @@ class OrderHistoryScreen extends StatelessWidget {
     final orders = context.watch<OrdersProvider>().orders;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Order history'),
-        actions: [
-          if (orders.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear history',
-              onPressed: () => _confirmClear(context),
-              icon: const Icon(Icons.delete_sweep_outlined),
-            ),
-          const SizedBox(width: 4),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Order history')),
       body: SafeArea(
         child: orders.isEmpty
             ? const _EmptyHistory()
@@ -67,10 +66,18 @@ class OrderHistoryScreen extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: ListView.separated(
                     padding: const EdgeInsets.all(16),
-                    itemCount: orders.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    // item 0 = "3 orders ...... [Clear All]", like the cart
+                    itemCount: orders.length + 1,
+                    separatorBuilder: (_, index) =>
+                        SizedBox(height: index == 0 ? 0 : 12),
                     itemBuilder: (context, index) {
-                      final order = orders[index];
+                      if (index == 0) {
+                        return SectionHeader(
+                          countLabel(orders.length, 'order'),
+                          onClearAll: () => _clearAll(context),
+                        );
+                      }
+                      final order = orders[index - 1];
                       return _OrderCard(
                         key: ValueKey(order.id),
                         order: order,
@@ -145,25 +152,30 @@ class _OrderCard extends StatelessWidget {
                 ),
               ),
             const Divider(height: 20),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                Text(
-                  'Total ${formatPrice(order.total)}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+            // Full width, so "Order again" sits on the right edge (a Wrap
+            // alone is only as wide as its children).
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    'Total ${formatPrice(order.total)}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: onOrderAgain,
-                  icon: const Icon(Icons.replay),
-                  label: const Text('Order again'),
-                ),
-              ],
+                  FilledButton.tonalIcon(
+                    onPressed: onOrderAgain,
+                    icon: const Icon(Icons.replay),
+                    label: const Text('Order again'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
