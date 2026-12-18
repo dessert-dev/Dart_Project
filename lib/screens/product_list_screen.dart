@@ -32,7 +32,8 @@ enum LoadState { loading, success, error }
 ///
 /// Data comes from the REST API (loading / feed / error + Retry), and the feed
 /// has every catalog feature: list / grid, debounced search, category chips,
-/// favorites, sorting, swipe right = favorite, swipe left (Favorites view only) = remove + UNDO, size sheet,
+/// favorites, sorting, swipes (right = favorite, left = add to cart; the same
+/// in the Favorites view), size sheet,
 /// quick add-to-cart toggle and the live cart badge.
 class ProductListScreen extends StatefulWidget {
   /// Injectable so tests can pass a service with a fake HTTP client.
@@ -273,28 +274,20 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   // ---------- list / grid ----------
 
-  /// Swipe actions, like in mail apps (each strip shows an icon + a word):
-  /// * whole menu: right = favorite on / off, left = quick add to cart;
-  ///   the row always springs back, the menu itself is never changed.
-  /// * Favorites view: left = remove from favorites (with UNDO). A broken
-  ///   heart, not a trash can: the product stays on the menu.
+  /// Swipe actions, like in mail apps (each strip shows an icon + a word).
+  /// A gesture means the same in the whole menu and in the Favorites view:
+  /// * right = the heart: favorite on / off. In the Favorites view this takes
+  ///   the row off the list, so it slides away and UNDO brings it back
+  ///   (a broken heart, not a trash can: the product stays on the menu);
+  /// * left = quick add to cart; the row always springs back.
   Widget _dismissible(
     Product item,
     Widget child,
     FavoritesProvider favorites, {
     BorderRadius? radius,
   }) {
-    if (_onlyFavorites) {
-      return Dismissible(
-        key: ValueKey(item.id), // stable unique key, NOT the list index
-        direction: DismissDirection.endToStart,
-        background: SwipeUnfavoriteBackground(borderRadius: radius),
-        onDismissed: (_) => _removeFavorite(item, favorites),
-        child: child,
-      );
-    }
     return Dismissible(
-      key: ValueKey(item.id),
+      key: ValueKey(item.id), // stable unique key, NOT the list index
       direction: DismissDirection.horizontal,
       background: SwipeFavoriteBackground(
         isFavorite: favorites.isFavorite(item.id),
@@ -307,14 +300,17 @@ class _ProductListScreenState extends State<ProductListScreen> {
         DismissDirection.endToStart: 0.3,
       },
       confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          favorites.toggle(item.id);
-        } else {
+        if (direction == DismissDirection.endToStart) {
           // Not awaited: the row springs back while the size sheet opens.
           _addToCart(item);
+          return false;
         }
-        return false; // spring back, nothing is removed
+        // Favorites view: the row leaves the list -> onDismissed (UNDO).
+        if (_onlyFavorites) return true;
+        favorites.toggle(item.id);
+        return false; // whole menu: spring back, nothing is removed
       },
+      onDismissed: (_) => _removeFavorite(item, favorites),
       child: child,
     );
   }

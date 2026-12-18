@@ -390,7 +390,23 @@ void main() {
       expect(find.text('Test Cheesecake'), findsNothing);
     });
 
-    testWidgets('Favorites view: swipe left removes; UNDO restores in place', (
+    testWidgets('Favorites view: swipe left adds to cart, like the menu', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await tester.drag(find.text('Test Cheesecake'), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Test Cheesecake'), findsOneWidget); // still a favorite
+      expect(find.text('Test Cheesecake added to cart'), findsOneWidget);
+      expect(_cart(tester).count, 1);
+    });
+
+    testWidgets('Favorites view: swipe right removes; UNDO restores in place', (
       tester,
     ) async {
       await _openMenu(tester);
@@ -401,7 +417,7 @@ void main() {
       await tester.tap(find.text('Favorites'));
       await tester.pumpAndSettle();
 
-      await tester.drag(find.text('Test Cheesecake'), const Offset(-600, 0));
+      await tester.drag(find.text('Test Cheesecake'), const Offset(600, 0));
       await tester.pumpAndSettle();
       expect(find.text('Test Cheesecake'), findsNothing);
       expect(

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'swipe_action_background.dart';
 
 /// Pink strip with a heart, revealed while a menu row is swiped
-/// left-to-right. The row is NOT removed, only its favorite flag changes.
+/// left-to-right. In the menu the row springs back (only its favorite flag
+/// changes); in the Favorites view it leaves the list, with UNDO.
 class SwipeFavoriteBackground extends StatelessWidget {
   final bool isFavorite;
   final BorderRadius? borderRadius;
@@ -41,27 +42,6 @@ class SwipeAddToCartBackground extends StatelessWidget {
       label: 'Add to cart',
       color: scheme.primary,
       foreground: scheme.onPrimary,
-      startToEnd: false,
-      borderRadius: borderRadius,
-    );
-  }
-}
-
-/// Favorites view, right-to-left: takes the product out of the favorites.
-/// A broken heart, not a trash can: the product itself stays on the menu.
-class SwipeUnfavoriteBackground extends StatelessWidget {
-  final BorderRadius? borderRadius;
-
-  const SwipeUnfavoriteBackground({super.key, this.borderRadius});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SwipeActionBackground(
-      icon: Icons.heart_broken_outlined,
-      label: 'Remove from favorites',
-      color: scheme.inverseSurface,
-      foreground: scheme.onInverseSurface,
       startToEnd: false,
       borderRadius: borderRadius,
     );
