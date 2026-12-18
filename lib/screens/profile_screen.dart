@@ -6,9 +6,12 @@ import '../blocs/auth/auth_cubit.dart';
 import '../blocs/auth/auth_state.dart';
 import '../models/note_item.dart';
 import '../providers/notes_provider.dart';
+import '../providers/orders_provider.dart';
 import '../providers/settings_provider.dart';
+import '../utils/snackbar.dart';
 import 'journal_screen.dart';
 import 'login_screen.dart';
+import 'order_history_screen.dart';
 
 /// LAB 11 on ONE screen: user name, dark mode and the notes list.
 /// Everything here survives a cold restart (shared_preferences).
@@ -38,26 +41,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  void _snack(String message, {String? actionLabel, VoidCallback? onAction}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: actionLabel == null
-              ? null
-              : SnackBarAction(label: actionLabel, onPressed: onAction!),
-        ),
-      );
-  }
-
   Future<void> _saveName() async {
     FocusScope.of(context).unfocus();
     await context.read<SettingsProvider>().saveDisplayName(
           _nameController.text,
         );
     if (!mounted) return;
-    _snack('Name saved');
+    showSnack(context, 'Name saved');
   }
 
   /// Forget the session and go back to the login screen.
@@ -82,7 +72,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final notes = context.read<NotesProvider>();
     final removed = notes.remove(note.id);
     if (removed == null) return;
-    _snack(
+    showSnack(
+      context,
       'Note deleted',
       actionLabel: 'UNDO',
       onAction: () => notes.restore(removed.note, removed.index),
@@ -96,6 +87,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final count = notes.notes.length;
+    final orderCount = context.watch<OrdersProvider>().orders.length;
     final auth = context.watch<AuthCubit>().state;
     final email = auth is AuthSuccess ? auth.email : '';
 
@@ -219,6 +211,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       MaterialPageRoute<void>(
                         builder: (_) => const JournalScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // ----- order history -----
+                Card(
+                  margin: EdgeInsets.zero,
+                  elevation: 0,
+                  color: scheme.surfaceContainerHighest,
+                  child: ListTile(
+                    key: const ValueKey('ordersTile'),
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Order history'),
+                    subtitle: Text(
+                      orderCount == 0
+                          ? 'No orders yet'
+                          : '$orderCount ${orderCount == 1 ? 'order' : 'orders'}'
+                              ' · order again in one tap',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const OrderHistoryScreen(),
                       ),
                     ),
                   ),

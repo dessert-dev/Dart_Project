@@ -1,0 +1,210 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:provider/provider.dart';
+
+import '../blocs/cart/cart_bloc.dart';
+import '../blocs/cart/cart_event.dart';
+import '../models/drink.dart';
+import '../models/order.dart';
+import '../providers/orders_provider.dart';
+import '../utils/date_format.dart';
+import '../utils/snackbar.dart';
+import 'cart_screen.dart';
+
+/// Every placed order, newest first, with "Order again".
+class OrderHistoryScreen extends StatelessWidget {
+  const OrderHistoryScreen({super.key});
+
+  void _orderAgain(BuildContext context, Order order) {
+    context.read<CartBloc>().add(AddItemsEvent(order.items));
+    showSnack(
+      context,
+      'Order #${order.number} added to cart',
+      actionLabel: 'CART',
+      onAction: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const CartScreen()),
+      ),
+    );
+  }
+
+  Future<void> _confirmClear(BuildContext context) async {
+    final orders = context.read<OrdersProvider>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear order history?'),
+        content: const Text('All past orders will be deleted.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirmClearHistory'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) orders.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = context.watch<OrdersProvider>().orders;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Order history'),
+        actions: [
+          if (orders.isNotEmpty)
+            IconButton(
+              tooltip: 'Clear history',
+              onPressed: () => _confirmClear(context),
+              icon: const Icon(Icons.delete_sweep_outlined),
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: SafeArea(
+        child: orders.isEmpty
+            ? const _EmptyHistory()
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: orders.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final order = orders[index];
+                      return _OrderCard(
+                        key: ValueKey(order.id),
+                        order: order,
+                        onOrderAgain: () => _orderAgain(context, order),
+                      );
+                    },
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _OrderCard extends StatelessWidget {
+  final Order order;
+  final VoidCallback onOrderAgain;
+
+  const _OrderCard(
+      {super.key, required this.order, required this.onOrderAgain});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: scheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Order #${order.number}',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  formatDateTime(order.createdAt),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final item in order.items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${item.quantity} x ${item.drink.name}'
+                        '${item.drink.hasSizes ? ' (${item.size.label})' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(formatPrice(item.total)),
+                  ],
+                ),
+              ),
+            const Divider(height: 20),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Total ${formatPrice(order.total)}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: onOrderAgain,
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Order again'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 56,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No orders yet.\nYour placed orders will appear here.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

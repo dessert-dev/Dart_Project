@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:provider/provider.dart';
 
-import '../models/drink.dart';
 import '../blocs/cart/cart_bloc.dart';
 import '../blocs/cart/cart_event.dart';
+import '../models/drink.dart';
+import '../providers/orders_provider.dart';
+import '../utils/snackbar.dart';
 import '../widgets/drink_banner.dart';
 import '../widgets/swipe_delete_background.dart';
+import 'order_history_screen.dart';
 
 /// Screen 2 of Lab 9: the global cart.
 ///
@@ -15,31 +19,13 @@ import '../widgets/swipe_delete_background.dart';
 class CartScreen extends StatelessWidget {
   const CartScreen({super.key});
 
-  void _snack(
-    BuildContext context,
-    String message, {
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: actionLabel == null
-              ? null
-              : SnackBarAction(label: actionLabel, onPressed: onAction!),
-        ),
-      );
-  }
-
   /// Removes one line and offers UNDO (restores it at the same position).
   void _removeLine(BuildContext context, CartItem item) {
     final bloc = context.read<CartBloc>();
     final backup = bloc.state.items; // copy before the removal, for UNDO
     if (!backup.contains(item)) return;
     bloc.add(RemoveLineEvent(item));
-    _snack(
+    showSnack(
       context,
       '${item.drink.name} removed',
       actionLabel: 'UNDO',
@@ -51,7 +37,7 @@ class CartScreen extends StatelessWidget {
     final bloc = context.read<CartBloc>();
     final backup = bloc.state.items;
     bloc.add(const ClearCartEvent());
-    _snack(
+    showSnack(
       context,
       'Cart cleared',
       actionLabel: 'UNDO',
@@ -60,7 +46,10 @@ class CartScreen extends StatelessWidget {
   }
 
   Future<void> _checkout(BuildContext context) async {
+    // Everything that needs this context is read BEFORE the await: after
+    // the order the cart screen is closed and its context is gone.
     final bloc = context.read<CartBloc>();
+    final orders = context.read<OrdersProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final confirmed = await showModalBottomSheet<bool>(
@@ -73,13 +62,26 @@ class CartScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true) return;
+    // Saved in the history first, then the cart is emptied.
+    final order = orders.place(bloc.state.items);
+    if (order == null) return; // the cart was empty: nothing to order
     bloc.add(const ClearCartEvent());
     navigator.pop();
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Order placed! Ready in about 10 minutes.'),
+        SnackBar(
+          content: const Text('Order placed! Ready in about 10 minutes.'),
+          action: SnackBarAction(
+            label: 'HISTORY',
+            onPressed: () => navigator.push(
+              MaterialPageRoute<void>(
+                builder: (_) => const OrderHistoryScreen(),
+              ),
+            ),
+          ),
+          persist: false, // see showSnack: an action would keep it forever
+          duration: const Duration(seconds: 5),
         ),
       );
   }
@@ -152,9 +154,13 @@ class CartScreen extends StatelessWidget {
                                   );
                             }
                           },
-                          onPlus: () => context.read<CartBloc>().add(
-                                ChangeQuantityEvent(item, 1),
-                              ),
+                          // Disabled at the limit, so the user sees why
+                          // nothing happens.
+                          onPlus: item.canIncrease
+                              ? () => context.read<CartBloc>().add(
+                                    ChangeQuantityEvent(item, 1),
+                                  )
+                              : null,
                           onRemove: () => _removeLine(context, item),
                         ),
                       );
@@ -295,7 +301,7 @@ class _OrderSheet extends StatelessWidget {
 class _CartLine extends StatelessWidget {
   final CartItem item;
   final VoidCallback onMinus;
-  final VoidCallback onPlus;
+  final VoidCallback? onPlus;
   final VoidCallback onRemove;
 
   const _CartLine({

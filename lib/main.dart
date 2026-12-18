@@ -9,6 +9,7 @@ import 'blocs/cart/cart_bloc.dart';
 import 'providers/favorites_provider.dart';
 import 'providers/journal_provider.dart';
 import 'providers/notes_provider.dart';
+import 'providers/orders_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/product_list_screen.dart';
@@ -41,7 +42,8 @@ Future<void> main() async {
 
 /// Bean & Brew: login (LAB 12, AuthCubit), one coffee menu loaded from the
 /// cloud (LAB 10), a global cart (LAB 12, CartBloc), favorites and local
-/// persistence (LAB 11), encrypted session token and deep links.
+/// persistence (LAB 11), encrypted session token, deep links and the
+/// order history.
 class CoffeeApp extends StatefulWidget {
   /// Already loaded in [main] (tests pass a mock instance).
   final SharedPreferences prefs;
@@ -90,7 +92,8 @@ class _CoffeeAppState extends State<CoffeeApp> {
     // Everything sits ABOVE MaterialApp, so every screen / route reaches the
     // same blocs and providers.
     //   BLoC     : auth flow (AuthCubit) and cart business logic (CartBloc)
-    //   Provider : simple shared state (settings, notes, favorites)
+    //   Provider : simple shared state (settings, notes, journal,
+    //              favorites, order history)
     return MultiBlocProvider(
       providers: [
         BlocProvider(
@@ -107,6 +110,9 @@ class _CoffeeAppState extends State<CoffeeApp> {
           ChangeNotifierProvider(create: (_) => SettingsProvider(widget.prefs)),
           ChangeNotifierProvider(create: (_) => NotesProvider(widget.prefs)),
           ChangeNotifierProvider(create: (_) => JournalProvider(widget.prefs)),
+          ChangeNotifierProvider(
+            create: (_) => OrdersProvider(prefs: widget.prefs),
+          ),
           ChangeNotifierProvider(
             create: (_) => FavoritesProvider(prefs: widget.prefs),
           ),

@@ -1,0 +1,79 @@
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/drink.dart';
+import '../models/order.dart';
+import '../services/local_storage.dart';
+
+/// The order history: every checkout is saved here (newest first).
+///
+/// Same approach as NotesProvider / JournalProvider: a NEW list on every
+/// change, saved as a JSON string. Without [prefs] it lives in memory only
+/// (handy for widget tests).
+class OrdersProvider extends ChangeNotifier {
+  /// Only the latest orders are kept, so the saved JSON cannot grow forever.
+  static const maxOrders = 50;
+
+  final SharedPreferences? _prefs;
+  List<Order> _orders = [];
+
+  OrdersProvider({SharedPreferences? prefs}) : _prefs = prefs {
+    _load();
+  }
+
+  UnmodifiableListView<Order> get orders => UnmodifiableListView(_orders);
+
+  bool get isEmpty => _orders.isEmpty;
+
+  void _load() {
+    final raw = _prefs?.getString(LocalStorage.orders);
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _orders = [
+          ...decoded
+              .whereType<Map<String, dynamic>>()
+              .map(Order.fromJson)
+              .where((o) => o.items.isNotEmpty),
+        ];
+      }
+    } catch (_) {
+      _orders = []; // corrupt JSON: start with an empty history, no crash
+    }
+  }
+
+  Future<void> _save() async {
+    await _prefs?.setString(
+      LocalStorage.orders,
+      jsonEncode(_orders.map((o) => o.toJson()).toList()),
+    );
+  }
+
+  /// Saves the cart [items] as a new order and returns it.
+  /// An empty cart is not an order: returns null and saves nothing.
+  Order? place(List<CartItem> items, {DateTime? now}) {
+    if (items.isEmpty) return null;
+    final time = now ?? DateTime.now();
+    var id = time.microsecondsSinceEpoch;
+    while (_orders.any((o) => o.id == '$id')) {
+      id++;
+    }
+    final order = Order(id: '$id', createdAt: time, items: items);
+    _orders = [order, ..._orders.take(maxOrders - 1)];
+    notifyListeners();
+    _save();
+    return order;
+  }
+
+  /// Deletes the whole history.
+  void clear() {
+    if (_orders.isEmpty) return;
+    _orders = [];
+    notifyListeners();
+    _save();
+  }
+}

@@ -14,6 +14,7 @@ import 'package:coffee_house/blocs/cart/cart_event.dart';
 import 'package:coffee_house/blocs/cart/cart_state.dart';
 import 'package:coffee_house/models/product.dart';
 import 'package:coffee_house/providers/favorites_provider.dart';
+import 'package:coffee_house/providers/orders_provider.dart';
 import 'package:coffee_house/screens/product_list_screen.dart';
 import 'package:coffee_house/services/product_service.dart';
 
@@ -73,7 +74,10 @@ Widget _app(ProductService service, {double textScale = 1.0}) {
   return MultiBlocProvider(
     providers: [BlocProvider(create: (_) => CartBloc())],
     child: MultiProvider(
-      providers: [ChangeNotifierProvider(create: (_) => FavoritesProvider())],
+      providers: [
+        ChangeNotifierProvider(create: (_) => FavoritesProvider()),
+        ChangeNotifierProvider(create: (_) => OrdersProvider()),
+      ],
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
@@ -280,6 +284,27 @@ void main() {
       expect(first.dy < latte.dy, isTrue); // 110 < 1600
     });
 
+    testWidgets('search also matches tags', (tester) async {
+      await _openMenu(tester);
+      await tester.enterText(find.byType(TextField), 'hot'); // a tag only
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('1 of 3 items'), findsOneWidget);
+      expect(find.text('Test Latte'), findsOneWidget);
+    });
+
+    testWidgets('sorting by name ignores letter case', (tester) async {
+      await _openMenu(tester);
+      await tester.tap(find.byTooltip('Sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Name A-Z'));
+      await tester.pumpAndSettle();
+
+      // "Test Cheesecake" < "Test Latte" < "Very Long ..."
+      final cheesecake = tester.getTopLeft(find.text('Test Cheesecake')).dy;
+      final latte = tester.getTopLeft(find.text('Test Latte')).dy;
+      expect(cheesecake < latte, isTrue);
+    });
+
     testWidgets('All view: swipe left does NOT remove an item', (tester) async {
       await _openMenu(tester);
 
@@ -462,6 +487,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Order placed'), findsOneWidget);
       expect(_cart(tester).items.isEmpty, isTrue);
+
+      // The order is in the history; HISTORY opens it.
+      final orders = tester
+          .element(find.byType(Scaffold).first)
+          .read<OrdersProvider>()
+          .orders;
+      expect(orders.length, 1);
+      expect(orders.single.items.single.size, DrinkSize.large);
+      await tester.tap(find.text('HISTORY'));
+      await tester.pumpAndSettle();
+      expect(find.text('Order history'), findsOneWidget);
+      expect(find.text('Order again'), findsOneWidget);
+    });
+
+    testWidgets('UNDO SnackBar closes by itself after a few seconds', (
+      tester,
+    ) async {
+      await _openMenu(tester);
+      await tester.tap(find.byTooltip('Add to cart').at(1)); // cheesecake
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove from cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('UNDO'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('UNDO'), findsNothing);
     });
 
     testWidgets('Clear All empties the cart and UNDO brings it back', (
